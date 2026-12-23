@@ -110,7 +110,10 @@ class TestHubMCPServer:
         if name == "inspect_run":
             run_id = str(args.get("run_id") or "")
             project_id = str(args.get("project_id") or "default")
-            rdir = self.storage._kind_dir("runs", project_id) / run_id
+            runs_dir = self.storage._kind_dir("runs", project_id).resolve()
+            rdir = (runs_dir / run_id).resolve()
+            if rdir == runs_dir or not rdir.is_relative_to(runs_dir):
+                raise ValueError(f"非法 run_id: {run_id!r}")
             if not rdir.is_dir():
                 raise FileNotFoundError(f"找不到运行记录: {run_id}")
 

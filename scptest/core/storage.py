@@ -18,8 +18,18 @@ from .contracts import EntityMeta
 
 
 def compute_content_hash(data: Any) -> str:
+    if isinstance(data, dict) and "content_hash" in data:
+        data = {k: v for k, v in data.items() if k != "content_hash"}
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:12]
+
+
+def _safe_child(base: Path, name: str) -> Path:
+    base_res = base.resolve()
+    target = (base / name).resolve()
+    if target == base_res or not target.is_relative_to(base_res):
+        raise ValueError(f"非法路径标识: {name!r}")
+    return target
 
 
 class StorageBackend(ABC):
@@ -61,8 +71,10 @@ class LocalFileStorage(StorageBackend):
 
     def _kind_dir(self, kind: str, project_id: str = "default") -> Path:
         # 单机 default 项目直接映射到根目录已有目录，保持 100% 向后兼容
-        base = self.root_dir if project_id == "default" else (self.root_dir / "projects" / project_id)
-        return base / kind
+        if project_id == "default":
+            return _safe_child(self.root_dir, kind)
+        proj_dir = _safe_child(self.root_dir / "projects", project_id)
+        return _safe_child(proj_dir, kind)
 
     def list_entities(self, kind: str, project_id: str = "default") -> list[EntityMeta]:
         d = self._kind_dir(kind, project_id)
@@ -90,7 +102,7 @@ class LocalFileStorage(StorageBackend):
     def load_entity(self, kind: str, entity_id: str, project_id: str = "default") -> dict[str, Any]:
         d = self._kind_dir(kind, project_id)
         for ext in (".yaml", ".yml", ".json"):
-            p = d / f"{entity_id}{ext}"
+            p = _safe_child(d, f"{entity_id}{ext}")
             if p.is_file():
                 data = self._read_file(p)
                 data.setdefault("id", entity_id)
@@ -122,7 +134,7 @@ class LocalFileStorage(StorageBackend):
         payload["content_hash"] = compute_content_hash(payload)
 
         fmt = "json" if kind == "interfaces" else "yaml"
-        target = d / f"{entity_id}.{fmt}"
+        target = _safe_child(d, f"{entity_id}.{fmt}")
         if fmt == "json":
             target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         else:
@@ -139,7 +151,7 @@ class LocalFileStorage(StorageBackend):
         )
 
     def create_run_dir(self, run_id: str, project_id: str = "default") -> Path:
-        rdir = self._kind_dir("runs", project_id) / run_id
+        rdir = _safe_child(self._kind_dir("runs", project_id), run_id)
         rdir.mkdir(parents=True, exist_ok=True)
         return rdir
 

@@ -42,9 +42,42 @@ class RunFlowReq(BaseModel):
     mock_bugs: list[str] = []
 
 
+class RunPlanReq(BaseModel):
+    plan: dict[str, Any]
+    use_mock: bool = True
+    mock_options: dict[str, Any] | None = None
+    resources_config: dict[str, dict[str, Any]] | None = None
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return HTMLResponse((WEB_DIR / "index.html").read_text(encoding="utf-8"))
+
+
+# ---- 0. 通用插件元数据与计划执行 ----
+@app.get("/api/plugins")
+def api_list_plugins():
+    from .core import get_default_registry
+    return get_default_registry().describe_all()
+
+
+@app.post("/api/plans/run")
+def api_run_plan(req: RunPlanReq):
+    from .core import GenericEngine, get_default_registry
+    reg = get_default_registry()
+    engine = GenericEngine(reg)
+    listeners = [reg.create_listener("repro_bundle"), reg.create_listener("html_report")]
+    try:
+        return engine.run(
+            req.plan,
+            resources_config=req.resources_config,
+            listeners=listeners,
+            use_mock=req.use_mock,
+            mock_options=req.mock_options,
+            command_line="api:/api/plans/run",
+        )
+    except Exception as e:
+        raise HTTPException(500, str(e))
 
 
 # ---- 1. 接口配置集 ----

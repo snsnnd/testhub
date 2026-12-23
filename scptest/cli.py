@@ -207,6 +207,21 @@ def main() -> None:
     p_pf_run.add_argument("profile_id", help="方案 ID（如 p03_stress_led_mem）")
     _add_conn_args(p_pf_run)
 
+    # plugins (generic microkernel: list / run)
+    p_plg = sub.add_parser("plugin", help="列出已发现插件或运行通用插件测试计划 (YAML)")
+    plg_sub = p_plg.add_subparsers(dest="plg_action", required=True)
+    p_plg_list = plg_sub.add_parser("list", help="列出所有自动发现的插件与 Schema")
+    p_plg_list.add_argument("--json", action="store_true", dest="as_json")
+    p_plg_run = plg_sub.add_parser("run", help="使用 GenericEngine 运行通用 YAML 测试计划")
+    p_plg_run.add_argument("plan_file", help="YAML/JSON 测试计划文件路径")
+    p_plg_run.add_argument("--env", default="", help="环境配置名 (environments/<env>.yaml)")
+    p_plg_run.add_argument("--mock", action="store_true", help="强制使用资源 Mock 模式")
+    p_plg_run.add_argument("--mock-bug", action="append", default=[], help="传给 Mock 资源的故障选项")
+    p_plg_run.add_argument("--json", action="store_true", dest="as_json")
+
+    # mcp server (stdio JSON-RPC 2.0 for AI agents)
+    sub.add_parser("mcp", help="启动轻量 MCP Server (stdio) 供 AI Agent 调用")
+
     args = parser.parse_args()
     as_json = bool(getattr(args, "as_json", False))
 
@@ -356,6 +371,45 @@ def main() -> None:
                 tag=args.tag,
                 cmdline=_cmdline(),
             )
+        elif args.cmd == "plugin":
+            from .core import GenericEngine, get_default_registry
+            import yaml as _yaml
+            reg = get_default_registry()
+            if args.plg_action == "list":
+                _emit({"command_name": "plugin list", "exit_code": 0, **reg.describe_all()}, as_json)
+                sys.exit(0)
+            pf = Path(args.plan_file)
+            if not pf.is_file():
+                pf = ROOT_DIR / args.plan_file
+            if not pf.is_file():
+                raise FileNotFoundError(f"找不到测试计划文件: {args.plan_file}")
+            raw_text = pf.read_text(encoding="utf-8")
+            plan = json.loads(raw_text) if pf.suffix.lower() == ".json" else (_yaml.safe_load(raw_text) or {})
+            engine = GenericEngine(reg)
+            listeners = [reg.create_listener("repro_bundle"), reg.create_listener("html_report")]
+            res = engine.run(
+                plan,
+                listeners=listeners,
+                use_mock=bool(args.mock),
+                mock_options={"bugs": list(args.mock_bug)} if args.mock_bug else None,
+                env=args.env,
+                root_dir=ROOT_DIR,
+                command_line=_cmdline(),
+            )
+            code = _exit_code_from_result(res)
+            _emit({
+                "command_name": "plugin run",
+                "exit_code": code,
+                "run_id": res["run_id"],
+                "repro_dir": res.get("repro_dir", ""),
+                "report_html": res.get("report_html", ""),
+                "summary": res["summary"],
+            }, as_json)
+            sys.exit(code)
+        elif args.cmd == "mcp":
+            from .core.mcp_server import main as mcp_main
+            mcp_main()
+            sys.exit(0)
         else:
             raise ValueError(f"未知命令: {args.cmd}")
 

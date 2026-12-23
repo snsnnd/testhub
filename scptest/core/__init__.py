@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """scptest 通用自动化测试微内核包。"""
-from .context import RunContext
+from .context import CancelToken, RunContext
 from .contracts import (
     Attachment,
     EntityMeta,
@@ -17,6 +17,7 @@ from .storage import LocalFileStorage, StorageBackend
 
 __all__ = [
     "Attachment",
+    "CancelToken",
     "EntityMeta",
     "GenericEngine",
     "ImporterPlugin",

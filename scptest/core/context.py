@@ -5,16 +5,34 @@
   - 变量池与 {{var}} 模板插值
   - 多资源句柄（by name）及自动清理
   - 快照与 Diff 记录
-  - 事件分发（驱动 ResultListener）
+  - CancelToken 取消令牌
+  - 事件分发（驱动 ResultListener、Attachment 落盘与实时进度回调）
 """
 from __future__ import annotations
 
 import re
-from typing import Any
+import threading
+from typing import Any, Callable
 
 from .contracts import Attachment, Metric, ResourcePlugin, ResultListener
 
 _VAR_RE = re.compile(r"\{\{\s*([A-Za-z0-9_.\u4e00-\u9fa5]+)\s*\}\}")
+
+
+class CancelToken:
+    """线程安全的运行取消令牌（供 CLI Ctrl+C、Web UI 停止按钮、超时控制器使用）。"""
+
+    def __init__(self) -> None:
+        self._ev = threading.Event()
+        self.reason: str = ""
+
+    def cancel(self, reason: str = "用户取消") -> None:
+        self.reason = reason
+        self._ev.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._ev.is_set()
 
 
 class RunContext:
@@ -25,6 +43,8 @@ class RunContext:
         listeners: list[ResultListener] | None = None,
         initial_vars: dict[str, Any] | None = None,
         interface_items: list[dict[str, Any]] | None = None,
+        cancel_token: CancelToken | None = None,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.run_id = run_id
         self.resources: dict[str, ResourcePlugin] = dict(resources or {})
@@ -35,6 +55,8 @@ class RunContext:
         self.interface_items: list[dict[str, Any]] = list(interface_items or [])
         self.snapshots: dict[str, dict[str, Any]] = {}
         self.last_ok: bool = True
+        self.cancel_token = cancel_token or CancelToken()
+        self.on_progress = on_progress
 
     def get_resource(self, name: str | None = None) -> ResourcePlugin:
         if name and name in self.resources:
@@ -64,6 +86,19 @@ class RunContext:
     def emit_step(self, record: dict[str, Any]) -> None:
         for lis in self.listeners:
             lis.on_step_end(self.run_id, record)
+        if self.on_progress is not None:
+            try:
+                self.on_progress({
+                    "run_id": self.run_id,
+                    "step_no": record.get("step_no"),
+                    "node_id": record.get("node_id"),
+                    "action": record.get("action"),
+                    "branch": record.get("branch", ""),
+                    "passed": record.get("passed"),
+                    "duration_ms": record.get("duration_ms"),
+                })
+            except Exception:
+                pass
 
     def emit_metric(self, metric: Metric, step_no: int) -> None:
         for lis in self.listeners:
