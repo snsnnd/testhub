@@ -203,6 +203,7 @@ function nodeSummary(n) {
   if (n.action === 'snapshot') return `保存快照 "${p.target || 'base'}"`;
   if (n.action === 'diff_check') return `对比 "${p.target || 'base'}" (期望${p.value || 0})`;
   if (n.action === 'trigger_decode') return `${p.target || 'EMPTY'}${p.expect_val ? ' → ' + p.expect_val : ''}`;
+  if (n.action === 'capture_image') return `${p.target || '图像检测器-4'} → PNG`;
   if (n.action === 'sleep_ms') return `等待 ${p.value || 200} ms`;
   if (n.action === 'power_cycle') return `上电等待 ${p.value || 200} ms`;
   if (n.action === 'restore_all') return '还原所有改动过的参数';
@@ -693,6 +694,7 @@ function renderSequenceView(steps) {
     </div>` + (open ? `<div class="seq-detail">
       ${st.error ? `<div style="color:var(--fail-fg);font-weight:500;margin-bottom:8px">${esc(st.error)}</div>` : ''}
       <div class="muted" style="margin-bottom:8px">节点：<code>${esc(st.node_id || '—')}</code> · 断言：<code>${esc(st.expect_op)} ${esc(st.expect_val || '')}</code> · 实际：<code>${esc(st.actual || '—')}</code></div>
+      ${st.image_url ? `<div style="margin-bottom:10px"><a href="${esc(st.image_url)}" target="_blank"><img src="${esc(st.image_url)}" alt="现场图像" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid var(--line);display:block;background:#000" /></a></div>` : ''}
       ${renderPacketInspector({ packets: st.packets, logs: st.logs })}
     </div>` : '');
   }).join('');
@@ -723,6 +725,7 @@ function renderListReportView(steps) {
       <div style="padding:14px 18px;background:#fcfcfd">
         ${st.error ? `<div style="color:var(--fail-fg);font-weight:500;margin-bottom:8px">${esc(st.error)}</div>` : ''}
         <div class="muted" style="margin-bottom:8px">输入：<code>${esc(st.value || '—')}</code> · 断言：<code>${esc(st.expect_op)} ${esc(st.expect_val || '')}</code> · 实际：<code>${esc(st.actual || '—')}</code></div>
+        ${st.image_url ? `<div style="margin-bottom:10px"><a href="${esc(st.image_url)}" target="_blank"><img src="${esc(st.image_url)}" alt="现场图像" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid var(--line);display:block;background:#000" /></a></div>` : ''}
         ${renderPacketInspector({ packets: st.packets, logs: st.logs })}
       </div>
     </details>`;

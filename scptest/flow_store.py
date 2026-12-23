@@ -66,6 +66,11 @@ ATOMS: list[dict[str, Any]] = [
         "default_op": "eq", "ports": ["out"], "has_var": True, "lane": "channel",
     },
     {
+        "action": "capture_image", "group": "设备动作", "label": "抓取图像", "color": "#0284c7",
+        "target_mode": "text", "target_hint": "默认 图像检测器-4", "value_hint": "无需填写",
+        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "channel",
+    },
+    {
         "action": "save_config", "group": "设备动作", "label": "保存配置", "color": "#4f46e5",
         "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
         "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",

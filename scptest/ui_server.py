@@ -231,3 +231,36 @@ def api_flow_report_html(run_id: str):
     if not hp.is_file() or hp.resolve().parent.parent != flow_engine.RUNS_DIR.resolve():
         raise HTTPException(404, "HTML 报告不存在")
     return FileResponse(hp, media_type="text/html; charset=utf-8")
+
+
+@app.get("/api/flow/reports/{run_id}/files/{filename}")
+def api_flow_report_file(run_id: str, filename: str):
+    fp = flow_engine.RUNS_DIR / run_id / filename
+    if not fp.is_file() or fp.resolve().parent.parent != flow_engine.RUNS_DIR.resolve():
+        raise HTTPException(404, "文件不存在")
+    return FileResponse(fp)
+
+
+@app.get("/api/device/image")
+def api_device_image(ip: str, port: int = 18066, source_ip: str = "", inspector: str = "图像检测器-4"):
+    """即时从真机抓取一帧 PNG 图像并返回。"""
+    import tempfile
+    from .protocol import SCPClient
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+        tmp_path = Path(tf.name)
+    try:
+        with SCPClient(ip, port, timeout=5.0, source_ip=source_ip) as c:
+            res = c.capture_image(inspector, save_path=tmp_path)
+        if not res["ok"]:
+            raise HTTPException(502, res.get("error", "抓图失败"))
+        data = tmp_path.read_bytes()
+        return Response(
+            content=data,
+            media_type="image/png",
+            headers={
+                "X-Image-Width": str(res["width"]),
+                "X-Image-Height": str(res["height"]),
+            },
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)

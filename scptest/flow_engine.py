@@ -170,6 +170,7 @@ def _execute(
         ok = False
         actual = ""
         packets: list[dict[str, Any]] = []
+        image_url = ""
 
         def _cap(lbl: str, r: dict[str, Any]) -> None:
             txh, rxh = r.get("tx_hex", ""), r.get("rx_hex", "")
@@ -347,6 +348,37 @@ def _execute(
                         ro = client.get_attr(*resolve_param("s6.读码成功输出信息", iface_items))
                         _cap("回读结果", ro)
                         actual = ro.get("value", "").rstrip("\r\n")
+            elif action == "capture_image":
+                insp = target or "图像检测器-4"
+                fname = f"step_{len(steps_out) + 1}_frame.png"
+                img_path = rdir / fname
+                if is_mock:
+                    from .protocol import write_png
+                    # 生成简洁的 160x100 模拟灰度图
+                    w, h = 160, 100
+                    buf = bytearray(w * h)
+                    for yy in range(h):
+                        for xx in range(w):
+                            buf[yy * w + xx] = 235 if (xx // 16 + yy // 16) % 2 == 0 else 190
+                    write_png(img_path, w, h, bytes(buf), bpp=1)
+                    ok = True
+                    actual = f"模拟图像 {w}×{h}"
+                    image_url = f"/api/flow/reports/{run_id}/files/{fname}"
+                else:
+                    r = client.capture_image(insp, save_path=img_path)
+                    ok = r["ok"]
+                    if ok:
+                        actual = f"{r['width']}×{r['height']} ({r['bytes']} B)"
+                        image_url = f"/api/flow/reports/{run_id}/files/{fname}"
+                        packets.append({
+                            "label": f"抓图 {insp}",
+                            "tx_hex": r.get("tx_hex", ""),
+                            "rx_hex": f"<{r['rx_len']} B 原始图像数据已保存为 {fname}>",
+                            "tx": frame_codec.decode_frame_hex(r.get("tx_hex", "")),
+                            "rx": {"summary": actual, "fields": [{"k": "尺寸", "v": f"{r['width']}×{r['height']}"}, {"k": "位深", "v": f"{r['bpp']*8}-bit"}, {"k": "文件", "v": fname}]},
+                        })
+                    else:
+                        actual = r.get("error", "抓图失败")
             elif action == "save_config":
                 if is_mock:
                     r = client.exec_action("save", "")
@@ -440,6 +472,7 @@ def _execute(
             "duration_ms": dur,
             "packets": packets,
             "logs": step_logs,
+            "image_url": image_url,
         })
         if not passed and on_fail == "stop":
             state["stop"] = True

@@ -97,6 +97,12 @@ def main() -> None:
     p_probe = sub.add_parser("probe", help="探测设备在线状态与版本/设备号")
     _add_conn_args(p_probe)
 
+    # image (grab live frame from real device via 0x000E sub_cmd=0x0130)
+    p_img = sub.add_parser("image", help="从真机抓取当前帧 PNG 图像（0x000E sub_cmd=0x0130）")
+    p_img.add_argument("--inspector", default="图像检测器-4", help="检测器组件名")
+    p_img.add_argument("--out", default="frame.png", help="输出 PNG 路径")
+    _add_conn_args(p_img)
+
     # 01 params
     p_params = sub.add_parser("params", help="01 接口与功能完整性（168项参数遍历）")
     p_params.add_argument("action", choices=["check"])
@@ -210,6 +216,12 @@ def main() -> None:
             out = {"command_name": "probe", "exit_code": 0, **res}
             _emit(out, as_json)
             sys.exit(0)
+        if args.cmd == "image":
+            out_p = Path(args.out)
+            res = _with_client(args, lambda c, is_mock: c.capture_image(args.inspector, save_path=out_p))
+            code = 0 if res.get("ok") else 1
+            _emit({"command_name": "image", "exit_code": code, **res}, as_json)
+            sys.exit(code)
 
         if args.cmd == "params":
             res = _with_client(args, lambda c, m: params_check.run(c, m, _cmdline(), args.tag))

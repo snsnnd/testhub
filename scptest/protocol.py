@@ -22,6 +22,7 @@ import re
 import socket
 import struct
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,30 @@ MSG_SET_ATTR_REQ = 0x0007
 MSG_SET_ATTR_RESP = 0x0087
 MSG_COMP_CMD_REQ = 0x000E
 MSG_COMP_CMD_RESP = 0x008E
+SUB_CMD_GET_IMAGE = 0x0130
 MSG_ASYNC_LOG = 0x001F
+
+
+def write_png(path: Path, width: int, height: int, pixels: bytes, bpp: int = 1) -> None:
+    """零依赖写出 8-bit 灰度 (bpp=1) 或 RGB (bpp=3) PNG 图片。"""
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    color_type = 0 if bpp == 1 else 2
+    stride = width * bpp
+    scanlines = bytearray()
+    for y in range(height):
+        scanlines.append(0)
+        scanlines.extend(pixels[y * stride : (y + 1) * stride])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
+    raw_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(bytes(scanlines), 6))
+        + _chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw_png)
 # 仅 Mock 内置模拟动作使用的私有命令字，避免与真机 0x0005/0x0006 冲突
 MSG_EXEC_REQ = 0x00F0
 MSG_EXEC_RESP = 0x00F1
@@ -232,6 +256,65 @@ class SCPClient:
         code = struct.unpack("<I", body[:4])[0]
         msg = body[4:].split(b"\x00", 1)[0].decode("gb18030", errors="replace").strip()
         return {**res, "ok": code == 0, "status_code": code, "value": msg, "error": "" if code == 0 else msg}
+
+    def comp_command(self, comp: str, sub_cmd: int, extra: bytes = b"") -> dict[str, Any]:
+        """发送真实 0x000E ComponentCommand（sub_cmd 位于头部 seq 字段）。"""
+        if self._sock is None:
+            self.connect()
+        assert self._sock is not None
+        payload = comp.encode("gb18030") + b"\x00" + extra
+        tx = pack_frame(MSG_COMP_CMD_REQ, payload, ver=1, seq=sub_cmd)
+        t0 = time.perf_counter()
+        self._sock.sendall(tx)
+        for _ in range(50):
+            hdr = recv_exact(self._sock, 12)
+            total_len, rtype, rver, rseq = struct.unpack("<IHHI", hdr)
+            if total_len < 12 or total_len > 32 * 1024 * 1024:
+                raise ValueError(f"异常帧长度: {total_len}")
+            body = recv_exact(self._sock, total_len - 12) if total_len > 12 else b""
+            if rtype == MSG_ASYNC_LOG:
+                if len(body) >= 16 and body[:4] == b"HGBD":
+                    txt = body[16:].split(b"\x00", 1)[0].decode("gb18030", errors="replace").strip()
+                else:
+                    txt = body.split(b"\x00", 1)[0].decode("gb18030", errors="replace").strip()
+                self.async_logs.append(f"[{time.strftime('%H:%M:%S')}] [0x001F] {txt}")
+                continue
+            if rtype == MSG_COMP_CMD_RESP:
+                return {
+                    "ok": rver != 0 and len(body) > 0,
+                    "ver": rver,
+                    "seq": rseq,
+                    "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    "tx_hex": tx.hex(),
+                    "rx_len": total_len,
+                    "body": body,
+                }
+        raise TimeoutError(f"等待 ComponentCommand 0x{sub_cmd:04X} 应答超时")
+
+    def capture_image(self, inspector: str = "图像检测器-4", save_path: Path | None = None) -> dict[str, Any]:
+        """从真机拉取当前帧像素（0x000E sub_cmd=0x0130 -> 0x008E，48B 头 + w*h*bpp 原始像素）。"""
+        res = self.comp_command(inspector or "图像检测器-4", SUB_CMD_GET_IMAGE)
+        body = res.pop("body")
+        if not res["ok"] or len(body) < 48:
+            return {**res, "ok": False, "error": f"获取图像失败（可能检测器暂无图像，len={len(body)}）"}
+        width, height, bpp, data_len = struct.unpack("<IIII", body[8:24])
+        if width <= 0 or height <= 0 or bpp not in (1, 3) or data_len <= 0 or len(body) < data_len:
+            return {**res, "ok": False, "error": f"异常图像头: {width}x{height} bpp={bpp} data_len={data_len}"}
+        pixels = body[len(body) - data_len : len(body)]
+        out_path = ""
+        if save_path is not None:
+            write_png(Path(save_path), width, height, pixels, bpp=bpp)
+            out_path = str(save_path)
+        return {
+            **res,
+            "ok": True,
+            "width": width,
+            "height": height,
+            "bpp": bpp,
+            "bytes": data_len,
+            "path": out_path,
+            "error": "",
+        }
 
     def exec_action(self, action: str, arg: str = "") -> dict[str, Any]:
         payload = action.encode("gb18030") + b"\x00" + arg.encode("gb18030") + b"\x00"
