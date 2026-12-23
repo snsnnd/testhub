@@ -1,0 +1,1150 @@
+[
+  {
+    "component": "C语言脚本组件-1",
+    "section": "基本参数设置-1",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "工作模式",
+        "type": "1",
+        "default": "触发模式",
+        "ui_level": "1"
+      },
+      {
+        "name": "触发信号模式",
+        "type": "1",
+        "default": "上升沿触发",
+        "ui_level": "1"
+      },
+      {
+        "name": "触发结束模式",
+        "type": "1",
+        "default": "定时模式",
+        "ui_level": "1"
+      },
+      {
+        "name": "触发延迟时间(ms)",
+        "type": "1",
+        "default": "50",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码超时时间(ms)",
+        "type": "1",
+        "default": "1500",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码信号输出使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "成功信号保持时间(ms)",
+        "type": "1",
+        "default": "300",
+        "ui_level": "1"
+      },
+      {
+        "name": "失败信号保持时间(ms)",
+        "type": "1",
+        "default": "300",
+        "ui_level": "1"
+      },
+      {
+        "name": "多条码阅读使能",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "条码数量设定模式",
+        "type": "1",
+        "default": "固定模式",
+        "ui_level": "1"
+      },
+      {
+        "name": "条码阅读数量",
+        "type": "1",
+        "default": "2",
+        "ui_level": "1"
+      },
+      {
+        "name": "动态阅读条码输出顺序",
+        "type": "1",
+        "default": "逆序",
+        "ui_level": "1"
+      },
+      {
+        "name": "条码信息排序模式",
+        "type": "1",
+        "default": "坐标排序",
+        "ui_level": "1"
+      },
+      {
+        "name": "坐标排序模式",
+        "type": "1",
+        "default": "从左到右,从上到下",
+        "ui_level": "1"
+      },
+      {
+        "name": "行间距",
+        "type": "1",
+        "default": "50",
+        "ui_level": "1"
+      },
+      {
+        "name": "列间距",
+        "type": "1",
+        "default": "50",
+        "ui_level": "1"
+      },
+      {
+        "name": "多条码数据发送间隔时间(ms)",
+        "type": "1",
+        "default": "50",
+        "ui_level": "1"
+      },
+      {
+        "name": "相同条码读取使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "命令触发读码",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "命令停止读码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "瞄准灯使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "曝光灯1使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "曝光灯2使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "曝光灯3使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "曝光灯4使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "触发调试传图",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "保存工作日志",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "设备型号",
+        "type": "1",
+        "default": "MS1010",
+        "ui_level": "1"
+      },
+      {
+        "name": "设备号",
+        "type": "1",
+        "default": "001440541448001c14d1c60012237328",
+        "ui_level": "1"
+      },
+      {
+        "name": "当前固件版本号",
+        "type": "1",
+        "default": "V2.8.25.t.d",
+        "ui_level": "1"
+      },
+      {
+        "name": "保存配置参数",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "敏光MIPI相机-3",
+    "section": "相机参数设置-2",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "曝光时间(ms)",
+        "type": "1",
+        "default": "0.24",
+        "ui_level": "1"
+      },
+      {
+        "name": "增益",
+        "type": "1",
+        "default": "16",
+        "ui_level": "1"
+      },
+      {
+        "name": "帧率",
+        "type": "1",
+        "default": "20",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-95",
+    "section": "解码算法设置-3",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "解码算法配置",
+        "type": "1",
+        "default": "综合解码算法",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "一维码读取工具-7",
+    "section": "一维码算法参数设置-4",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "区域位置",
+        "type": "1",
+        "default": "(0,17),(1238,765)",
+        "ui_level": "1"
+      },
+      {
+        "name": "处理时间(us)",
+        "type": "1",
+        "default": "645794",
+        "ui_level": "1"
+      },
+      {
+        "name": "镜像图像",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "适应低高宽比",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "适应低对比度",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "线性损伤增强",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "一维码极性选择",
+        "type": "1",
+        "default": "程序自动确定",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用低采样密度定位增强",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "静区缺失修正",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Interleaved25码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Code11码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Code39码",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Code93码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Code128码",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Codabar码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用Matrix25码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用邮政码",
+        "type": "1",
+        "default": "不启用",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用QR码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用DM码",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用PDF417码",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "正则表达式",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "二维码识别工具-94",
+    "section": "二维码算法参数设置-5",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "区域位置",
+        "type": "1",
+        "default": "(5,12),(1240,758)",
+        "ui_level": "1"
+      },
+      {
+        "name": "处理时间(us)",
+        "type": "1",
+        "default": "224717",
+        "ui_level": "1"
+      },
+      {
+        "name": "工作模式",
+        "type": "1",
+        "default": "双码制",
+        "ui_level": "1"
+      },
+      {
+        "name": "识别精度",
+        "type": "1",
+        "default": "中",
+        "ui_level": "1"
+      },
+      {
+        "name": "最大解码数量",
+        "type": "1",
+        "default": "1",
+        "ui_level": "1"
+      },
+      {
+        "name": "正则表达式",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "二维码类型",
+        "type": "1",
+        "default": "Data Matrix ECC 200",
+        "ui_level": "1"
+      },
+      {
+        "name": "最大处理时间",
+        "type": "1",
+        "default": "100",
+        "ui_level": "1"
+      },
+      {
+        "name": "采样并训练",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "训练样本个数",
+        "type": "1",
+        "default": "0",
+        "ui_level": "1"
+      },
+      {
+        "name": "参数复位",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "保存参数",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制类型",
+        "type": "1",
+        "default": "QR Code",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制最大处理时间",
+        "type": "1",
+        "default": "100",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制采样并训练",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制训练样本个数",
+        "type": "1",
+        "default": "0",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制参数复位",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "第二码制保存参数",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-46",
+    "section": "读码数据设置-6",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "多条码编号显示使能",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "多条码数据发送间隔时间(ms)",
+        "type": "1",
+        "default": "60",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码失败反馈使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码失败反馈信息",
+        "type": "1",
+        "default": "NR",
+        "ui_level": "1"
+      },
+      {
+        "name": "失败信息前缀",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "失败信息后缀",
+        "type": "1",
+        "default": "0D",
+        "ui_level": "1"
+      },
+      {
+        "name": "条码信息前缀",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "条码信息后缀",
+        "type": "1",
+        "default": "0D",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码成功输出信息",
+        "type": "1",
+        "default": "P4242204-10-C:SFXC26252K0003",
+        "ui_level": "1"
+      },
+      {
+        "name": "读码失败输出信息",
+        "type": "1",
+        "default": "NR",
+        "ui_level": "1"
+      },
+      {
+        "name": "解码结果长度",
+        "type": "1",
+        "default": "29",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "正则表达式操作-163",
+    "section": "读码数据高级设置-7",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "正则表达式0",
+        "type": "1",
+        "default": ".*",
+        "ui_level": "1"
+      },
+      {
+        "name": "操作类型0",
+        "type": "1",
+        "default": "无操作",
+        "ui_level": "1"
+      },
+      {
+        "name": "插入或替换字符串0",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "正则表达式1",
+        "type": "1",
+        "default": ".*",
+        "ui_level": "1"
+      },
+      {
+        "name": "操作类型1",
+        "type": "1",
+        "default": "无操作",
+        "ui_level": "1"
+      },
+      {
+        "name": "插入或替换字符串1",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "输出结果1",
+        "type": "1",
+        "default": "P4242204-10-C:SFXC26252K0003;",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-2",
+    "section": "通讯命令设置-8",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "触发读码命令",
+        "type": "1",
+        "default": "16540D",
+        "ui_level": "1"
+      },
+      {
+        "name": "停止读码命令",
+        "type": "1",
+        "default": "16550D",
+        "ui_level": "1"
+      },
+      {
+        "name": "成功信号命令",
+        "type": "1",
+        "default": "16520D",
+        "ui_level": "1"
+      },
+      {
+        "name": "失败信号命令",
+        "type": "1",
+        "default": "16530D",
+        "ui_level": "1"
+      },
+      {
+        "name": "截止符",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "接收超时时间(ms)",
+        "type": "1",
+        "default": "100",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "串口通讯组件-19",
+    "section": "串口配置-9",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "启用通讯设备",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "小端字节序",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "波特率",
+        "type": "1",
+        "default": "115200",
+        "ui_level": "1"
+      },
+      {
+        "name": "数据位",
+        "type": "1",
+        "default": "8",
+        "ui_level": "1"
+      },
+      {
+        "name": "停止位",
+        "type": "1",
+        "default": "1",
+        "ui_level": "1"
+      },
+      {
+        "name": "校验位",
+        "type": "1",
+        "default": "无",
+        "ui_level": "1"
+      },
+      {
+        "name": "字符间延迟时间(ms)",
+        "type": "1",
+        "default": "0",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "TCP服务器通讯组件-20",
+    "section": "TCP服务器配置-10",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "启用服务器",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "小端字节序",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "服务端口号",
+        "type": "1",
+        "default": "30002",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "TCP客户端通讯组件-22",
+    "section": "TCP客户端配置-11",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "连接通讯对象",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "小端字节序",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "服务器IP地址",
+        "type": "1",
+        "default": "192.168.124.153",
+        "ui_level": "1"
+      },
+      {
+        "name": "服务器端口号",
+        "type": "1",
+        "default": "38000",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "UDP通讯组件-23",
+    "section": "UDP配置-12",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "连接通讯对象",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "小端字节序",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "本端UDP端口号",
+        "type": "1",
+        "default": "5551",
+        "ui_level": "1"
+      },
+      {
+        "name": "对端IP地址",
+        "type": "1",
+        "default": "192.168.124.118",
+        "ui_level": "1"
+      },
+      {
+        "name": "对端UDP端口号",
+        "type": "1",
+        "default": "8234",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "Modbus服务端-131",
+    "section": "MODBUS服务器（从机）配置-13",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "下位机地址",
+        "type": "1",
+        "default": "127.0.0.1:502",
+        "ui_level": "1"
+      },
+      {
+        "name": "连接下位机",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "从站地址",
+        "type": "1",
+        "default": "1",
+        "ui_level": "1"
+      },
+      {
+        "name": "解码结果",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "解码数据长度",
+        "type": "1",
+        "default": "29",
+        "ui_level": "1"
+      },
+      {
+        "name": "解码数据",
+        "type": "1",
+        "default": "P4242204-10-C:SFXC26252K0003",
+        "ui_level": "1"
+      },
+      {
+        "name": "接收指令",
+        "type": "1",
+        "default": "0",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "Modbus客户端-13",
+    "section": "MODBUS客户端（主机）配置-14",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "下位机地址",
+        "type": "1",
+        "default": "192.168.124.144",
+        "ui_level": "1"
+      },
+      {
+        "name": "连接下位机",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "数据监控周期(ms)",
+        "type": "1",
+        "default": "200",
+        "ui_level": "1"
+      },
+      {
+        "name": "从站地址",
+        "type": "1",
+        "default": "1",
+        "ui_level": "1"
+      },
+      {
+        "name": "断线自动重连",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "发送数据",
+        "type": "1",
+        "default": "",
+        "ui_level": "1"
+      },
+      {
+        "name": "目标地址",
+        "type": "1",
+        "default": "40001",
+        "ui_level": "1"
+      },
+      {
+        "name": "接收数据",
+        "type": "1",
+        "default": "1",
+        "ui_level": "1"
+      },
+      {
+        "name": "监控地址",
+        "type": "1",
+        "default": "40010",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-83",
+    "section": "本地IP设置-15",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "新IP地址",
+        "type": "1",
+        "default": "192.168.124.94",
+        "ui_level": "1"
+      },
+      {
+        "name": "新子网掩码",
+        "type": "1",
+        "default": "255.255.255.0",
+        "ui_level": "1"
+      },
+      {
+        "name": "新网关地址",
+        "type": "1",
+        "default": "192.168.124.1",
+        "ui_level": "1"
+      },
+      {
+        "name": "确认修改IP",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-101",
+    "section": "图像保存-16",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "图像保存模式",
+        "type": "1",
+        "default": "不保存",
+        "ui_level": "1"
+      },
+      {
+        "name": "图像最大存放数量",
+        "type": "1",
+        "default": "1500",
+        "ui_level": "1"
+      },
+      {
+        "name": "清除历史图像文件",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-141",
+    "section": "主从模式-17",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "设备性质",
+        "type": "1",
+        "default": "主机",
+        "ui_level": "1"
+      },
+      {
+        "name": "启用",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "本地IP地址",
+        "type": "1",
+        "default": "192.168.124.94",
+        "ui_level": "1"
+      },
+      {
+        "name": "主机端口号",
+        "type": "1",
+        "default": "5000",
+        "ui_level": "1"
+      },
+      {
+        "name": "工作模式设置",
+        "type": "1",
+        "default": "唯一结果模式",
+        "ui_level": "1"
+      },
+      {
+        "name": "超时时间(ms)",
+        "type": "1",
+        "default": "5000",
+        "ui_level": "1"
+      },
+      {
+        "name": "设备个数",
+        "type": "1",
+        "default": "2",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-15",
+    "section": "通讯接口管理-18",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "串口错误信息屏蔽",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "TCP服务器错误信息屏蔽",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "TCP客户端错误信息屏蔽",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "UDP错误信息屏蔽",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "MODBUS错误信息屏蔽",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-85",
+    "section": "一键调制参数设置-19",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "按键调制使能",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "码制调制使能",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "一键调制开启",
+        "type": "1",
+        "default": "true",
+        "ui_level": "1"
+      },
+      {
+        "name": "一键调制关闭",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "自动调焦开启",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "向上微调",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "向下微调",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "参考位置",
+        "type": "1",
+        "default": "20000",
+        "ui_level": "1"
+      },
+      {
+        "name": "校准电机",
+        "type": "1",
+        "default": "false",
+        "ui_level": "1"
+      },
+      {
+        "name": "调制曝光最小值",
+        "type": "1",
+        "default": "0.01",
+        "ui_level": "1"
+      },
+      {
+        "name": "调制曝光最大值",
+        "type": "1",
+        "default": "3",
+        "ui_level": "1"
+      },
+      {
+        "name": "调制曝光增量值",
+        "type": "1",
+        "default": "0.01",
+        "ui_level": "1"
+      },
+      {
+        "name": "平均灰度目标值下限",
+        "type": "1",
+        "default": "80",
+        "ui_level": "1"
+      },
+      {
+        "name": "平均灰度目标值上限",
+        "type": "1",
+        "default": "200",
+        "ui_level": "1"
+      }
+    ]
+  },
+  {
+    "component": "C语言脚本组件-110",
+    "section": "设备管理-20",
+    "type": "2",
+    "attrs": [
+      {
+        "name": "高性能模式",
+        "type": "1",
+        "default": "false",
+        "ui_level": "0"
+      },
+      {
+        "name": "外部型号",
+        "type": "1",
+        "default": "",
+        "ui_level": "0"
+      }
+    ]
+  }
+]

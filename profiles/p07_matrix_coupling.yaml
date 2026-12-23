@@ -1,0 +1,63 @@
+id: p07_matrix_coupling
+type: 07_matrix
+name: QR 训练上限与曝光边界耦合矩阵
+description: 多组边界与参数联动场景，逐组执行并记录。
+target:
+  mode: mock
+  ip: 192.168.124.88
+  port: 18066
+  interface_version: FW_V2.8.25-t-c_ZIP
+config:
+  scenarios:
+  - name: QR 训练第 6 次上限拦截
+    steps:
+    - action: set_param
+      target: s5.参数复位
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: ok
+    - action: set_param
+      target: s5.采样并训练
+      value: 'true'
+      expect_op: fail
+      note: 第 6 个应被拒绝
+    - action: get_param
+      target: s5.训练样本个数
+      value: ''
+      expect_op: eq
+      expect_val: '5'
+  - name: 曝光 0.12 边界写入与还原
+    steps:
+    - action: set_param
+      target: s2.曝光时间_ms
+      value: '0.12'
+      expect_op: ok
+    - action: get_param
+      target: s2.曝光时间_ms
+      value: ''
+      expect_op: eq
+      expect_val: '0.12'
+    - action: set_param
+      target: s2.曝光时间_ms
+      value: '0.24'
+      expect_op: ok
+updated_at: '2026-12-22 00:08:15'

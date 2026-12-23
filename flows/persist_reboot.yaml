@@ -1,0 +1,111 @@
+id: persist_reboot
+name: 持久化与 QR 训练重启保留
+interface_config: MS1000_V2.8.25-t-c
+description: 验证未保存重启回滚、保存重启保留，以及 QR 训练个数重启不归零。
+steps:
+- action: set_param
+  target: s6.读码失败反馈信息
+  value: TEMP_NG
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 临时修改不保存
+- action: power_cycle
+  target: ''
+  value: '200'
+  expect_op: ok
+  expect_val: ''
+  on_fail: stop
+  note: 断电重启
+- action: get_param
+  target: s6.读码失败反馈信息
+  value: ''
+  expect_op: eq
+  expect_val: NR
+  on_fail: continue
+  note: 未保存应回滚为 NR
+- action: set_param
+  target: s6.读码失败反馈信息
+  value: SAVED_NG
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 修改
+- action: save_config
+  target: ''
+  value: ''
+  expect_op: ok
+  expect_val: ''
+  on_fail: stop
+  note: 保存到 Flash
+- action: power_cycle
+  target: ''
+  value: '200'
+  expect_op: ok
+  expect_val: ''
+  on_fail: stop
+  note: 断电重启
+- action: get_param
+  target: s6.读码失败反馈信息
+  value: ''
+  expect_op: eq
+  expect_val: SAVED_NG
+  on_fail: continue
+  note: 保存后必须保留
+- action: set_param
+  target: s5.参数复位
+  value: 'true'
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 清空 QR 样本
+- action: set_param
+  target: s5.采样并训练
+  value: 'true'
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 训练第 1 个
+- action: set_param
+  target: s5.采样并训练
+  value: 'true'
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 训练第 2 个
+- action: save_config
+  target: ''
+  value: ''
+  expect_op: ok
+  expect_val: ''
+  on_fail: stop
+  note: 保存训练状态
+- action: power_cycle
+  target: ''
+  value: '200'
+  expect_op: ok
+  expect_val: ''
+  on_fail: stop
+  note: 断电重启
+- action: get_param
+  target: s5.训练样本个数
+  value: ''
+  expect_op: eq
+  expect_val: '2'
+  on_fail: continue
+  note: 重启后不得归零
+- action: set_param
+  target: s6.读码失败反馈信息
+  value: NR
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 还原默认值
+- action: save_config
+  target: ''
+  value: ''
+  expect_op: ok
+  expect_val: ''
+  on_fail: continue
+  note: 保存还原
+updated_at: '2026-12-22 13:49:01'

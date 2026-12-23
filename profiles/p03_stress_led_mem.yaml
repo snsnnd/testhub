@@ -1,0 +1,20 @@
+id: p03_stress_led_mem
+type: 03_stress
+name: 高频连续触发与灯灭/内存压测
+description: 配置触发次数、间隔、样本内容及告警阈值（内存增量、灯常亮、P95 耗时）。
+target:
+  mode: mock
+  ip: 192.168.124.88
+  port: 18066
+  interface_version: FW_V2.8.25-t-c_ZIP
+config:
+  count: 45
+  interval_ms: 15
+  sample_code: CODE128:STRESS_FRAME
+  check_led: true
+  max_mem_delta_mb: 8.0
+  max_p95_ms: 120.0
+  min_decode_rate: 95.0
+  image_loop_limit: 1500
+  note: 真机复现灯常亮建议设 interval=500ms、count=3600 (30min)
+updated_at: '2026-12-22 00:08:15'

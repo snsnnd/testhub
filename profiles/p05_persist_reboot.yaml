@@ -1,0 +1,90 @@
+id: p05_persist_reboot
+type: 05_persist
+name: 未保存回滚 / 保存保留 / QR训练重启保留
+description: 验证掉电重启前后配置持久化与 V2.8.25.t.c 二维码训练个数不归零。
+target:
+  mode: mock
+  ip: 192.168.124.88
+  port: 18066
+  interface_version: FW_V2.8.25-t-c_ZIP
+config:
+  steps:
+  - action: set_param
+    target: s6.读码失败反馈信息
+    value: TEMP_NG
+    expect_op: ok
+    note: 临时改不保存
+  - action: power_cycle
+    target: ''
+    value: '200'
+    expect_op: ok
+    note: 断电重启
+  - action: get_param
+    target: s6.读码失败反馈信息
+    value: ''
+    expect_op: eq
+    expect_val: NR
+    note: 未保存回滚
+  - action: set_param
+    target: s6.读码失败反馈信息
+    value: SAVED_NG
+    expect_op: ok
+    note: 修改
+  - action: save_config
+    target: ''
+    value: ''
+    expect_op: ok
+    note: 保存
+  - action: power_cycle
+    target: ''
+    value: '200'
+    expect_op: ok
+    note: 断电重启
+  - action: get_param
+    target: s6.读码失败反馈信息
+    value: ''
+    expect_op: eq
+    expect_val: SAVED_NG
+    note: 保存后保留
+  - action: set_param
+    target: s5.参数复位
+    value: 'true'
+    expect_op: ok
+    note: 清空样本
+  - action: set_param
+    target: s5.采样并训练
+    value: 'true'
+    expect_op: ok
+    note: 训练1
+  - action: set_param
+    target: s5.采样并训练
+    value: 'true'
+    expect_op: ok
+    note: 训练2
+  - action: save_config
+    target: ''
+    value: ''
+    expect_op: ok
+    note: 保存
+  - action: power_cycle
+    target: ''
+    value: '200'
+    expect_op: ok
+    note: 断电重启
+  - action: get_param
+    target: s5.训练样本个数
+    value: ''
+    expect_op: eq
+    expect_val: '2'
+    note: 重启不归零
+  - action: set_param
+    target: s6.读码失败反馈信息
+    value: NR
+    expect_op: ok
+    note: 还原
+  - action: save_config
+    target: ''
+    value: ''
+    expect_op: ok
+    note: 保存还原
+updated_at: '2026-12-22 00:08:15'

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>scptest · 测试工作台</title>
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-dot">ST</div>
+      <strong>scptest</strong>
+      <span>接口配置 · 流程编排</span>
+    </div>
+    <nav class="tabs">
+      <button class="active" data-p="config" onclick="switchPage('config')">接口配置</button>
+      <button data-p="report" onclick="switchPage('report')">测试与报告</button>
+      <button data-p="flow" onclick="switchPage('flow')">流程</button>
+    </nav>
+    <div class="muted" id="headerStats">加载中...</div>
+  </header>
+
+  <main>
+    <!-- Page 1: Interface Config -->
+    <section class="page active" id="page-config">
+      <div class="card" style="padding:11px 14px">
+        <div class="row">
+          <span class="muted">配置集：</span>
+          <select id="cfgSelect" style="min-width:220px" onchange="loadConfig(this.value)"></select>
+          <span id="dirtyIndicator" style="display:none" title="有未保存修改"><span class="dirty-dot"></span> <span class="muted">未保存</span></span>
+          <button class="btn btn-sm" onclick="saveAsConfig()">另存为</button>
+          <label class="btn btn-sm" style="cursor:pointer">
+            导入 (.zip/.xml/.json/.xlsx)
+            <input type="file" accept=".zip,.xml,.json,.xlsx" style="display:none" onchange="importFile(this)" />
+          </label>
+          <a class="btn btn-sm" id="btnExportCfg" href="#">导出 Excel</a>
+          <span class="spacer"></span>
+          <button class="btn btn-p" onclick="saveConfig()">保存配置集</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <!-- Left: Categories -->
+        <div class="card" style="padding:12px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <strong style="font-size:13px">分类</strong>
+            <button class="btn btn-sm" onclick="addCategory()">+ 新建</button>
+          </div>
+          <div id="catList" style="max-height:calc(100vh - 230px);overflow-y:auto"></div>
+        </div>
+
+        <!-- Right: Search + Batch + Table -->
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <input type="text" id="qInput" placeholder="搜索别名 / 属性名 / 组件 / 备注..." oninput="renderItemsTable()" style="width:240px" />
+            <select id="stFilter" onchange="renderItemsTable()">
+              <option value="">全部策略</option>
+              <option value="read">只读</option>
+              <option value="read_write">读写回读</option>
+              <option value="skip">跳过</option>
+            </select>
+            <select id="enFilter" onchange="renderItemsTable()">
+              <option value="">全部状态</option>
+              <option value="1">已启用</option>
+              <option value="0">未启用</option>
+            </select>
+            <span class="spacer"></span>
+            <span class="muted" id="filteredCount">0 项</span>
+          </div>
+
+          <div class="batch-bar">
+            <span class="muted">批量操作：</span>
+            <button class="btn btn-sm" onclick="batchEnable(true)">全部启用</button>
+            <button class="btn btn-sm" onclick="batchEnable(false)">全部禁用</button>
+            <select id="batchStrat" onchange="if(this.value){batchStrategy(this.value);this.value=''}">
+              <option value="">批量设策略…</option>
+              <option value="read">设为 只读</option>
+              <option value="read_write">设为 读写回读</option>
+              <option value="skip">设为 跳过</option>
+            </select>
+            <select id="batchCat" onchange="if(this.value){batchCategory(this.value);this.value=''}" style="max-width:170px">
+              <option value="">批量移入分类…</option>
+            </select>
+          </div>
+
+          <div style="max-height:calc(100vh - 295px);overflow-y:auto">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:46px">启用</th>
+                  <th style="min-width:210px">参数</th>
+                  <th style="width:140px">分类</th>
+                  <th style="width:108px">策略</th>
+                  <th style="width:124px">测试值</th>
+                  <th style="width:108px">期望</th>
+                  <th style="min-width:130px">备注</th>
+                </tr>
+              </thead>
+              <tbody id="itemsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Page 2: Test & Category Report -->
+    <section class="page" id="page-report">
+      <div class="card" style="padding:12px 14px">
+        <div class="row">
+          <span class="muted">配置集：</span>
+          <select id="runCfgSelect" style="min-width:200px" onchange="loadRunCategories(this.value)"></select>
+          <span class="muted">目标：</span>
+          <select id="runMode" onchange="document.getElementById('runIp').style.display=this.value==='real'?'inline-block':'none'">
+            <option value="mock">内置模拟机</option>
+            <option value="real">真机 IP</option>
+          </select>
+          <input type="text" id="runIp" value="192.168.124.88" class="mono" style="width:140px;display:none" />
+          <span class="muted">范围：</span>
+          <select id="runScope" onchange="document.getElementById('runCatWrap').style.display=this.value==='part'?'flex':'none'">
+            <option value="all">全部启用分类</option>
+            <option value="part">指定分类</option>
+          </select>
+          <span class="spacer"></span>
+          <button class="btn btn-p" id="btnRun" onclick="startTest()">▶ 开始测试</button>
+        </div>
+        <div id="runCatWrap" class="row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"></div>
+      </div>
+
+      <div class="split">
+        <div class="card" style="padding:12px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <strong style="font-size:13px">历史报告</strong>
+            <button class="btn btn-sm" onclick="loadReportsList()">刷新</button>
+          </div>
+          <div id="repList" style="max-height:calc(100vh - 230px);overflow-y:auto"></div>
+        </div>
+
+        <div class="card" id="repDetail">
+          <div class="empty">点击右上角「▶ 开始测试」或选择左侧历史报告，按分类查看测试结果</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Page 3: Flow Node Graph Studio & Sequence Report -->
+    <section class="page" id="page-flow">
+      <div class="split" style="grid-template-columns:248px 1fr;gap:14px">
+        <div class="card" style="padding:12px">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px">
+            <strong style="font-size:13.5px">流程列表</strong>
+            <button class="btn btn-sm" onclick="newFlow()">+ 新建</button>
+          </div>
+          <input type="text" id="flSearch" placeholder="搜索流程..." style="width:100%;margin-bottom:10px" oninput="renderFlowList()" />
+          <div id="flList" style="max-height:calc(100vh - 205px);overflow-y:auto"></div>
+        </div>
+
+        <div style="min-width:0">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px">
+            <div class="flow-subnav">
+              <button class="active" data-fs="edit" onclick="switchFlowSub('edit')">画布编排</button>
+              <button data-fs="report" onclick="switchFlowSub('report')">执行报告</button>
+            </div>
+            <div class="row">
+              <select id="flRunMode" onchange="document.getElementById('flRunIp').style.display=this.value==='real'?'inline-block':'none'">
+                <option value="mock">内置模拟机</option>
+                <option value="real">真机 IP</option>
+              </select>
+              <input type="text" id="flRunIp" value="192.168.124.88" class="mono" style="width:136px;display:none" />
+              <button class="btn btn-sm" onclick="saveFlow()">保存</button>
+              <button class="btn btn-p" id="btnRunFlow" onclick="runCurrentFlow()">▶ 运行流程</button>
+            </div>
+          </div>
+
+          <div id="flSubEdit">
+            <div class="card" style="padding:12px 14px;margin-bottom:10px">
+              <div id="flMetaBar" class="fl-meta-row"></div>
+              <div class="fl-toolbar">
+                <div id="flPalette" class="fl-palette"></div>
+                <div class="fl-canvas-tools">
+                  <button class="btn btn-sm" onclick="autoLayoutGraph()" title="按拓扑自动排版">自动排版</button>
+                  <button class="btn btn-sm" onclick="fitGraphView()" title="居中显示">适应</button>
+                  <button class="btn btn-sm" onclick="zoomGraph(-0.1)">−</button>
+                  <span class="mono muted" id="flZoomLbl" style="min-width:38px;text-align:center">100%</span>
+                  <button class="btn btn-sm" onclick="zoomGraph(0.1)">+</button>
+                  <button class="btn btn-sm btn-d" onclick="deleteFlow()" title="删除当前流程">删除</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fl-canvas-shell" id="flCanvasShell">
+              <div class="fl-canvas-vp" id="flCanvasVp">
+                <div class="fl-canvas-world" id="flCanvasWorld">
+                  <svg class="fl-edge-svg" id="flEdgeSvg"></svg>
+                  <div class="fl-node-layer" id="flNodeLayer"></div>
+                </div>
+              </div>
+              <div class="fl-canvas-hint">拖节点移动 · 从右侧圆点拖到另一节点左侧圆点连线 · 点连线可删除 · 拖空白处平移</div>
+              <aside class="fl-inspector" id="flInspector" style="display:none"></aside>
+            </div>
+          </div>
+
+          <div id="flSubReport" style="display:none">
+            <div class="card" id="flReportCard">
+              <div class="empty">尚未运行流程，点击右上角「▶ 运行流程」或从下方历史记录选择</div>
+            </div>
+            <div class="card">
+              <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                <strong style="font-size:13px">流程历史记录</strong>
+                <button class="btn btn-sm" onclick="loadFlowReports()">刷新</button>
+              </div>
+              <div id="flRepList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <datalist id="flParamList"></datalist>
+  <div class="toast" id="toast"></div>
+  <script src="/static/app.js?v=8"></script>
+  <script src="/static/flow_ui.js?v=8"></script>
+</body>
+</html>

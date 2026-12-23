@@ -1,0 +1,14 @@
+id: p01_params_full
+type: 01_params
+name: 全量用户接口读通与契约检查
+description: 基于所选导入的接口库版本，遍历全部参数验证读通性与名称契约。
+target:
+  mode: mock
+  ip: 192.168.124.88
+  port: 18066
+  interface_version: FW_V2.8.25-t-c_ZIP
+config:
+  filter_section: ''
+  check_non_empty: false
+  timeout_ms: 3500
+updated_at: '2026-12-22 00:08:15'

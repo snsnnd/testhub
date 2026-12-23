@@ -1,0 +1,20 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local runtime artifacts & raw captures
+runs/
+captures/
+*.log
+*.etl
+*.pcapng
+*.pcap
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

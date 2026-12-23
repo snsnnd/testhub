@@ -1,0 +1,109 @@
+id: semicolon_auto_restore
+name: 含分号条码与自动还原
+interface_config: MS1000_V2.8.25-t-c
+description: 改前缀/后缀并触发含分号条码，最后用自动还原节点恢复原参数。
+nodes:
+- id: n1
+  action: connect_check
+  x: 40
+  y: 120
+  params:
+    target: ''
+    value: ''
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: stop
+    note: 连接与版本
+- id: n2
+  action: snapshot
+  x: 295
+  y: 120
+  params:
+    target: base
+    value: ''
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: continue
+    note: 保存运行前快照
+- id: n3
+  action: set_param
+  x: 550
+  y: 120
+  params:
+    target: s6.条码信息前缀
+    value: 'SN:'
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: continue
+    note: 加前缀
+- id: n4
+  action: set_param
+  x: 805
+  y: 120
+  params:
+    target: s6.条码信息后缀
+    value: ''
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: continue
+    note: 清后缀
+- id: n5
+  action: trigger_decode
+  x: 295
+  y: 280
+  params:
+    target: CODE128:ABC;123456;END
+    value: ''
+    expect_op: eq
+    expect_val: SN:ABC;123456;END
+    var: barcode
+    on_fail: continue
+    note: 分号后不得截断
+- id: n6
+  action: restore_all
+  x: 550
+  y: 280
+  params:
+    target: ''
+    value: ''
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: continue
+    note: 一键还原所有改动
+- id: n7
+  action: diff_check
+  x: 805
+  y: 280
+  params:
+    target: base
+    value: '0'
+    expect_op: ok
+    expect_val: ''
+    var: ''
+    on_fail: continue
+    note: 确认与快照一致
+edges:
+- from: n1
+  port: out
+  to: n2
+- from: n2
+  port: out
+  to: n3
+- from: n3
+  port: out
+  to: n4
+- from: n4
+  port: out
+  to: n5
+- from: n5
+  port: out
+  to: n6
+- from: n6
+  port: out
+  to: n7
+updated_at: '2026-12-22 14:03:58'

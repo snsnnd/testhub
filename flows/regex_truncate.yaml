@@ -1,0 +1,24 @@
+name: 正则截断前5位输出校验
+description: 设置正则表达式0为 ^.{5}，验证输出只保留前5个字符
+steps:
+  - action: set_param
+    target: s6.条码信息后缀
+    value: ""
+    expect_op: ok
+  - action: set_param
+    target: s7.正则表达式0
+    value: "^.{5}"
+    expect_op: ok
+    on_fail: stop
+  - action: trigger_decode
+    target: "CODE128:A0CCFB2061"
+    expect_op: eq
+    expect_val: "A0CCF"
+  - action: set_param
+    target: s7.正则表达式0
+    value: ""
+    expect_op: ok
+  - action: set_param
+    target: s6.条码信息后缀
+    value: "0D"
+    expect_op: ok

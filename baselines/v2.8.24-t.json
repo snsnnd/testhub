@@ -1,0 +1,507 @@
+{
+  "name": "v2.8.24-t",
+  "fw_version": "V2.8.25.t.c",
+  "created_at": "2026-12-22 00:01:51",
+  "metrics": {
+    "total": 54,
+    "ok": 51,
+    "misread": 0,
+    "decode_rate": 94.4,
+    "misread_rate": 0.0,
+    "p50_ms": 39.1,
+    "p95_ms": 46.6,
+    "max_ms": 47.7,
+    "categories": {
+      "1D-Code128": {
+        "total": 10,
+        "ok": 10,
+        "decode_rate": 100.0,
+        "p50_ms": 21.7,
+        "p95_ms": 27.0,
+        "max_ms": 27.0
+      },
+      "2D-QR": {
+        "total": 10,
+        "ok": 10,
+        "decode_rate": 100.0,
+        "p50_ms": 38.0,
+        "p95_ms": 46.6,
+        "max_ms": 46.6
+      },
+      "2D-DM": {
+        "total": 8,
+        "ok": 8,
+        "decode_rate": 100.0,
+        "p50_ms": 42.7,
+        "p95_ms": 44.8,
+        "max_ms": 44.8
+      },
+      "黑底白码": {
+        "total": 8,
+        "ok": 7,
+        "decode_rate": 87.5,
+        "p50_ms": 37.8,
+        "p95_ms": 46.0,
+        "max_ms": 46.0
+      },
+      "缺静区": {
+        "total": 8,
+        "ok": 8,
+        "decode_rate": 100.0,
+        "p50_ms": 42.1,
+        "p95_ms": 47.2,
+        "max_ms": 47.2
+      },
+      "模糊": {
+        "total": 6,
+        "ok": 5,
+        "decode_rate": 83.3,
+        "p50_ms": 44.0,
+        "p95_ms": 47.7,
+        "max_ms": 47.7
+      },
+      "含分号码": {
+        "total": 4,
+        "ok": 3,
+        "decode_rate": 75.0,
+        "p50_ms": 41.2,
+        "p95_ms": 44.6,
+        "max_ms": 44.6
+      }
+    }
+  },
+  "samples": [
+    {
+      "name": "c128_01.png",
+      "category": "1D-Code128",
+      "expect": "C128-1001",
+      "actual": "C128-1001",
+      "status": "OK",
+      "ms": 20.48
+    },
+    {
+      "name": "c128_02.png",
+      "category": "1D-Code128",
+      "expect": "C128-1002",
+      "actual": "C128-1002",
+      "status": "OK",
+      "ms": 22.19
+    },
+    {
+      "name": "c128_03.png",
+      "category": "1D-Code128",
+      "expect": "C128-1003",
+      "actual": "C128-1003",
+      "status": "OK",
+      "ms": 26.99
+    },
+    {
+      "name": "c128_04.png",
+      "category": "1D-Code128",
+      "expect": "C128-1004",
+      "actual": "C128-1004",
+      "status": "OK",
+      "ms": 16.81
+    },
+    {
+      "name": "c128_05.png",
+      "category": "1D-Code128",
+      "expect": "C128-1005",
+      "actual": "C128-1005",
+      "status": "OK",
+      "ms": 14.52
+    },
+    {
+      "name": "c128_06.png",
+      "category": "1D-Code128",
+      "expect": "C128-1006",
+      "actual": "C128-1006",
+      "status": "OK",
+      "ms": 21.47
+    },
+    {
+      "name": "c128_07.png",
+      "category": "1D-Code128",
+      "expect": "C128-1007",
+      "actual": "C128-1007",
+      "status": "OK",
+      "ms": 25.64
+    },
+    {
+      "name": "c128_08.png",
+      "category": "1D-Code128",
+      "expect": "C128-1008",
+      "actual": "C128-1008",
+      "status": "OK",
+      "ms": 18.34
+    },
+    {
+      "name": "c128_09.png",
+      "category": "1D-Code128",
+      "expect": "C128-1009",
+      "actual": "C128-1009",
+      "status": "OK",
+      "ms": 23.28
+    },
+    {
+      "name": "c128_10.png",
+      "category": "1D-Code128",
+      "expect": "C128-1010",
+      "actual": "C128-1010",
+      "status": "OK",
+      "ms": 21.95
+    },
+    {
+      "name": "qr_01.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-01",
+      "actual": "QR-2026-01",
+      "status": "OK",
+      "ms": 36.37
+    },
+    {
+      "name": "qr_02.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-02",
+      "actual": "QR-2026-02",
+      "status": "OK",
+      "ms": 34.91
+    },
+    {
+      "name": "qr_03.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-03",
+      "actual": "QR-2026-03",
+      "status": "OK",
+      "ms": 36.26
+    },
+    {
+      "name": "qr_04.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-04",
+      "actual": "QR-2026-04",
+      "status": "OK",
+      "ms": 34.67
+    },
+    {
+      "name": "qr_05.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-05",
+      "actual": "QR-2026-05",
+      "status": "OK",
+      "ms": 45.57
+    },
+    {
+      "name": "qr_06.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-06",
+      "actual": "QR-2026-06",
+      "status": "OK",
+      "ms": 39.55
+    },
+    {
+      "name": "qr_07.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-07",
+      "actual": "QR-2026-07",
+      "status": "OK",
+      "ms": 42.27
+    },
+    {
+      "name": "qr_08.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-08",
+      "actual": "QR-2026-08",
+      "status": "OK",
+      "ms": 43.23
+    },
+    {
+      "name": "qr_09.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-09",
+      "actual": "QR-2026-09",
+      "status": "OK",
+      "ms": 46.56
+    },
+    {
+      "name": "qr_10.png",
+      "category": "2D-QR",
+      "expect": "QR-2026-10",
+      "actual": "QR-2026-10",
+      "status": "OK",
+      "ms": 34.54
+    },
+    {
+      "name": "dm_01.png",
+      "category": "2D-DM",
+      "expect": "DM-2001",
+      "actual": "DM-2001",
+      "status": "OK",
+      "ms": 38.58
+    },
+    {
+      "name": "dm_02.png",
+      "category": "2D-DM",
+      "expect": "DM-2002",
+      "actual": "DM-2002",
+      "status": "OK",
+      "ms": 42.89
+    },
+    {
+      "name": "dm_03.png",
+      "category": "2D-DM",
+      "expect": "DM-2003",
+      "actual": "DM-2003",
+      "status": "OK",
+      "ms": 42.47
+    },
+    {
+      "name": "dm_04.png",
+      "category": "2D-DM",
+      "expect": "DM-2004",
+      "actual": "DM-2004",
+      "status": "OK",
+      "ms": 44.76
+    },
+    {
+      "name": "dm_05.png",
+      "category": "2D-DM",
+      "expect": "DM-2005",
+      "actual": "DM-2005",
+      "status": "OK",
+      "ms": 44.37
+    },
+    {
+      "name": "dm_06.png",
+      "category": "2D-DM",
+      "expect": "DM-2006",
+      "actual": "DM-2006",
+      "status": "OK",
+      "ms": 38.49
+    },
+    {
+      "name": "dm_07.png",
+      "category": "2D-DM",
+      "expect": "DM-2007",
+      "actual": "DM-2007",
+      "status": "OK",
+      "ms": 38.22
+    },
+    {
+      "name": "dm_08.png",
+      "category": "2D-DM",
+      "expect": "DM-2008",
+      "actual": "DM-2008",
+      "status": "OK",
+      "ms": 43.99
+    },
+    {
+      "name": "inv_01.png",
+      "category": "黑底白码",
+      "expect": "INV-3001",
+      "actual": "INV-3001",
+      "status": "OK",
+      "ms": 37.76
+    },
+    {
+      "name": "inv_02.png",
+      "category": "黑底白码",
+      "expect": "INV-3002",
+      "actual": "INV-3002",
+      "status": "OK",
+      "ms": 45.57
+    },
+    {
+      "name": "inv_03.png",
+      "category": "黑底白码",
+      "expect": "INV-3003",
+      "actual": "INV-3003",
+      "status": "OK",
+      "ms": 45.38
+    },
+    {
+      "name": "inv_04.png",
+      "category": "黑底白码",
+      "expect": "INV-3004",
+      "actual": "NR",
+      "status": "NR",
+      "ms": 37.8
+    },
+    {
+      "name": "inv_05.png",
+      "category": "黑底白码",
+      "expect": "INV-3005",
+      "actual": "INV-3005",
+      "status": "OK",
+      "ms": 46.03
+    },
+    {
+      "name": "inv_06.png",
+      "category": "黑底白码",
+      "expect": "INV-3006",
+      "actual": "INV-3006",
+      "status": "OK",
+      "ms": 34.68
+    },
+    {
+      "name": "inv_07.png",
+      "category": "黑底白码",
+      "expect": "INV-3007",
+      "actual": "INV-3007",
+      "status": "OK",
+      "ms": 35.54
+    },
+    {
+      "name": "inv_08.png",
+      "category": "黑底白码",
+      "expect": "INV-3008",
+      "actual": "INV-3008",
+      "status": "OK",
+      "ms": 35.9
+    },
+    {
+      "name": "noqz_01.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4001",
+      "actual": "NOQZ-4001",
+      "status": "OK",
+      "ms": 43.21
+    },
+    {
+      "name": "noqz_02.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4002",
+      "actual": "NOQZ-4002",
+      "status": "OK",
+      "ms": 36.45
+    },
+    {
+      "name": "noqz_03.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4003",
+      "actual": "NOQZ-4003",
+      "status": "OK",
+      "ms": 47.16
+    },
+    {
+      "name": "noqz_04.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4004",
+      "actual": "NOQZ-4004",
+      "status": "OK",
+      "ms": 40.65
+    },
+    {
+      "name": "noqz_05.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4005",
+      "actual": "NOQZ-4005",
+      "status": "OK",
+      "ms": 45.59
+    },
+    {
+      "name": "noqz_06.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4006",
+      "actual": "NOQZ-4006",
+      "status": "OK",
+      "ms": 39.79
+    },
+    {
+      "name": "noqz_07.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4007",
+      "actual": "NOQZ-4007",
+      "status": "OK",
+      "ms": 46.45
+    },
+    {
+      "name": "noqz_08.png",
+      "category": "缺静区",
+      "expect": "NOQZ-4008",
+      "actual": "NOQZ-4008",
+      "status": "OK",
+      "ms": 41.0
+    },
+    {
+      "name": "blur_01.png",
+      "category": "模糊",
+      "expect": "BLUR-5001",
+      "actual": "BLUR-5001",
+      "status": "OK",
+      "ms": 46.38
+    },
+    {
+      "name": "blur_02.png",
+      "category": "模糊",
+      "expect": "BLUR-5002",
+      "actual": "BLUR-5002",
+      "status": "OK",
+      "ms": 42.11
+    },
+    {
+      "name": "blur_03.png",
+      "category": "模糊",
+      "expect": "BLUR-5003",
+      "actual": "BLUR-5003",
+      "status": "OK",
+      "ms": 47.7
+    },
+    {
+      "name": "blur_04.png",
+      "category": "模糊",
+      "expect": "BLUR-5004",
+      "actual": "BLUR-5004",
+      "status": "OK",
+      "ms": 38.07
+    },
+    {
+      "name": "blur_05.png",
+      "category": "模糊",
+      "expect": "BLUR-5005",
+      "actual": "BLUR-5005",
+      "status": "OK",
+      "ms": 45.94
+    },
+    {
+      "name": "blur_06.png",
+      "category": "模糊",
+      "expect": "BLUR-5006",
+      "actual": "NR",
+      "status": "NR",
+      "ms": 35.14
+    },
+    {
+      "name": "semi_01.png",
+      "category": "含分号码",
+      "expect": "ABC;6001;END",
+      "actual": "ABC;6001;END",
+      "status": "OK",
+      "ms": 44.65
+    },
+    {
+      "name": "semi_02.png",
+      "category": "含分号码",
+      "expect": "ABC;6002;END",
+      "actual": "NR",
+      "status": "NR",
+      "ms": 35.97
+    },
+    {
+      "name": "semi_03.png",
+      "category": "含分号码",
+      "expect": "ABC;6003;END",
+      "actual": "ABC;6003;END",
+      "status": "OK",
+      "ms": 42.05
+    },
+    {
+      "name": "semi_04.png",
+      "category": "含分号码",
+      "expect": "ABC;6004;END",
+      "actual": "ABC;6004;END",
+      "status": "OK",
+      "ms": 40.29
+    }
+  ]
+}

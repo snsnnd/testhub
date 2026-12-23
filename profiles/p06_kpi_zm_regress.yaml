@@ -1,0 +1,23 @@
+id: p06_kpi_zm_regress
+type: 06_kpi
+name: 算法解码库 KPI 回归跑分
+description: 配置对比基线、允许退化门限、是否严控误码为 0 与样本分类。
+target:
+  mode: mock
+  ip: 192.168.124.88
+  port: 18066
+  interface_version: FW_V2.8.25-t-c_ZIP
+config:
+  baseline: v2.8.24-t
+  save_baseline: ''
+  max_rate_drop_pct: 3.0
+  forbid_misread: true
+  categories:
+  - 1D-Code128
+  - 2D-QR
+  - 2D-DM
+  - 黑底白码
+  - 缺静区
+  - 模糊
+  - 含分号码
+updated_at: '2026-12-22 00:08:15'
