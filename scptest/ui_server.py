@@ -30,6 +30,7 @@ class RunIfReq(BaseModel):
     mode: str = "mock"
     ip: str = "192.168.124.88"
     port: int = 18066
+    source_ip: str = ""
 
 
 class RunFlowReq(BaseModel):
@@ -37,6 +38,7 @@ class RunFlowReq(BaseModel):
     mode: str = "mock"
     ip: str = "192.168.124.88"
     port: int = 18066
+    source_ip: str = ""
     mock_bugs: list[str] = []
 
 
@@ -102,6 +104,7 @@ def api_run(req: RunIfReq):
             mode=req.mode,
             ip=req.ip,
             port=req.port,
+            source_ip=req.source_ip,
         )
     except FileNotFoundError as e:
         raise HTTPException(404, str(e))
@@ -194,7 +197,7 @@ def api_flow_delete(fid: str):
 def api_flow_run(req: RunFlowReq):
     try:
         return flow_engine.run_flow(
-            req.flow_id, mode=req.mode, ip=req.ip, port=req.port, mock_bugs=req.mock_bugs
+            req.flow_id, mode=req.mode, ip=req.ip, port=req.port, source_ip=req.source_ip, mock_bugs=req.mock_bugs
         )
     except FileNotFoundError as e:
         raise HTTPException(404, str(e))

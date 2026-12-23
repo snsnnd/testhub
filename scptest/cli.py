@@ -57,6 +57,7 @@ def _emit(payload: dict[str, Any], as_json: bool) -> None:
 def _add_conn_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--ip", default="192.168.124.88", help="设备 IP（真机默认 192.168.124.88）")
     p.add_argument("--port", type=int, default=18066, help="TCP 控制端口")
+    p.add_argument("--source-ip", default="", help="可选：绑定本机网卡 IP（双网卡同网段时指定有线口）")
     p.add_argument("--mock", action="store_true", help="使用内置模拟 MS1000 设备")
     p.add_argument("--mock-bug", action="append", default=[], help="注入模拟故障: qr_reset/led_stuck/mem_leak/zm_regress")
     p.add_argument("--tag", default="", help="本次运行标签")
@@ -69,7 +70,7 @@ def _with_client(args: argparse.Namespace, fn):
             with SCPClient(host, port, timeout=4.0) as client:
                 return fn(client, True)
     else:
-        with SCPClient(args.ip, args.port, timeout=4.0) as client:
+        with SCPClient(args.ip, args.port, timeout=4.0, source_ip=args.source_ip) as client:
             return fn(client, False)
 
 
@@ -222,6 +223,7 @@ def main() -> None:
                 mode="mock" if args.mock else "real",
                 ip=args.ip,
                 port=args.port,
+                source_ip=args.source_ip,
                 mock_bugs=args.mock_bug,
                 cmdline=_cmdline(),
             )
@@ -304,6 +306,7 @@ def main() -> None:
                 mode="mock" if args.mock else "real",
                 ip=args.ip,
                 port=args.port,
+                source_ip=args.source_ip,
                 cmdline=_cmdline(),
             )
             code = 0 if rec["summary"]["overall_passed"] else 1

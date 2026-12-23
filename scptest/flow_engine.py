@@ -290,37 +290,108 @@ def _execute(
                 ok = not fail_items
                 actual = f"已还原 {restored} 项" if ok else f"还原失败: {', '.join(fail_items)}"
             elif action == "trigger_decode":
-                r = client.exec_action("trigger", target)
-                _cap("触发读码", r)
-                ok = r["ok"]
-                actual = r.get("value", "").rstrip("\r\n")
+                if is_mock:
+                    r = client.exec_action("trigger", target)
+                    _cap("触发读码", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "").rstrip("\r\n")
+                else:
+                    # 真机：优先走 TCP 数据通道 (默认 30002) 发送触发命令 (默认 16540D)，拿到真实输出字节
+                    import socket as _sock
+                    data_port = 30002
+                    trig_hex = "16540D"
+                    try:
+                        rp = client.get_attr(*resolve_param("s10.服务端口号", iface_items))
+                        if rp["ok"] and str(rp.get("value", "")).isdigit():
+                            data_port = int(rp["value"])
+                    except Exception:
+                        pass
+                    try:
+                        rc = client.get_attr(*resolve_param("s8.触发读码命令", iface_items))
+                        if rc["ok"] and re.fullmatch(r"[0-9A-Fa-f]+", str(rc.get("value", ""))):
+                            trig_hex = str(rc["value"])
+                    except Exception:
+                        pass
+                    try:
+                        src = (client.source_ip, 0) if client.source_ip else None
+                        tx_b = bytes.fromhex(trig_hex)
+                        ds = _sock.create_connection((client.host, data_port), timeout=3.0, source_address=src)
+                        ds.settimeout(2.2)
+                        ds.sendall(tx_b)
+                        chunks = []
+                        try:
+                            while True:
+                                ch = ds.recv(4096)
+                                if not ch:
+                                    break
+                                chunks.append(ch)
+                                if ch.endswith(b"\r") or len(chunks) >= 6:
+                                    break
+                        except _sock.timeout:
+                            pass
+                        ds.close()
+                        raw_b = b"".join(chunks)
+                        actual = raw_b.decode("gb18030", errors="replace").rstrip("\r\n")
+                        ok = len(raw_b) > 0
+                        packets.append({
+                            "label": f"TCP {data_port} 触发读码",
+                            "tx_hex": tx_b.hex(),
+                            "rx_hex": raw_b.hex(),
+                            "tx": {"summary": f"发送触发命令 {trig_hex.upper()}", "fields": [{"k": "通道", "v": f"TCP {data_port}"}, {"k": "命令", "v": trig_hex.upper()}]},
+                            "rx": {"summary": actual or "(空)", "fields": [{"k": "通道", "v": f"TCP {data_port}"}, {"k": "字节数", "v": f"{len(raw_b)} B"}, {"k": "内容", "v": actual or "(空)"}]},
+                        })
+                    except Exception:
+                        r = client.set_attr("C语言脚本组件-1", "命令触发读码", "true")
+                        _cap("18066 触发读码", r)
+                        ok = r["ok"]
+                        ro = client.get_attr(*resolve_param("s6.读码成功输出信息", iface_items))
+                        _cap("回读结果", ro)
+                        actual = ro.get("value", "").rstrip("\r\n")
             elif action == "save_config":
-                r = client.exec_action("save", "")
-                _cap("保存配置", r)
-                ok = r["ok"]
-                actual = r.get("value", "")
+                if is_mock:
+                    r = client.exec_action("save", "")
+                    _cap("保存配置", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "")
+                else:
+                    r = client.set_attr("C语言脚本组件-1", "保存配置参数", "true")
+                    _cap("保存配置", r)
+                    ok = r["ok"]
+                    actual = "已发送保存指令" if ok else r.get("error", "")
             elif action == "power_cycle":
-                r = client.exec_action("power_cycle", "")
-                _cap("断电重启", r)
-                ok = r["ok"]
-                actual = r.get("value", "")
-                w_ms = int(val) if val.isdigit() else 200
-                time.sleep(min(w_ms, 5000) / 1000.0)
+                if not is_mock:
+                    ok, actual = False, "真机暂未接入断电重启控制（避免发送未知命令）"
+                else:
+                    r = client.exec_action("power_cycle", "")
+                    _cap("断电重启", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "")
+                    w_ms = int(val) if val.isdigit() else 200
+                    time.sleep(min(w_ms, 5000) / 1000.0)
             elif action == "telemetry":
-                r = client.exec_action("telemetry", "")
-                _cap("遥测采集", r)
-                ok = r["ok"]
-                actual = r.get("value", "") if ok else r.get("error", "")
+                if not is_mock:
+                    ok, actual = False, "真机遥测需接入 SSH/设备状态接口"
+                else:
+                    r = client.exec_action("telemetry", "")
+                    _cap("遥测采集", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "") if ok else r.get("error", "")
             elif action == "factory_reset":
-                r = client.exec_action("factory_reset", "")
-                _cap("恢复出厂", r)
-                ok = r["ok"]
-                actual = r.get("value", "")
+                if not is_mock:
+                    ok, actual = False, "真机恢复出厂需显式确认"
+                else:
+                    r = client.exec_action("factory_reset", "")
+                    _cap("恢复出厂", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "")
             elif action == "check_led":
-                r = client.exec_action("check_led", "")
-                _cap("灯灭检查", r)
-                ok = r["ok"]
-                actual = r.get("value", "")
+                if not is_mock:
+                    ok, actual = False, "真机灯灭检查需接入 USB 摄像头"
+                else:
+                    r = client.exec_action("check_led", "")
+                    _cap("灯灭检查", r)
+                    ok = r["ok"]
+                    actual = r.get("value", "")
             elif action == "check_alive":
                 r = client.get_attr("C语言脚本组件-1", "设备型号")
                 _cap("存活检查", r)
@@ -433,6 +504,7 @@ def run_flow(
     mode: str = "mock",
     ip: str = "192.168.124.88",
     port: int = 18066,
+    source_ip: str = "",
     mock_bugs: list[str] | None = None,
     cmdline: str = "",
 ) -> dict[str, Any]:
@@ -442,7 +514,7 @@ def run_flow(
         with temporary_mock(bugs=set(mock_bugs or [])) as (h, p, _st):
             with SCPClient(h, p, timeout=4.0) as client:
                 return _execute(client, flow, True, cmd)
-    with SCPClient(ip, port, timeout=4.0) as client:
+    with SCPClient(ip, port, timeout=4.0, source_ip=source_ip) as client:
         return _execute(client, flow, False, cmd)
 
 

@@ -294,6 +294,7 @@ def run_if_test(
     mode: str = "mock",
     ip: str = "192.168.124.88",
     port: int = 18066,
+    source_ip: str = "",
     cmdline: str = "",
 ) -> dict[str, Any]:
     cfg = if_config.load_config(config_name)
@@ -302,7 +303,7 @@ def run_if_test(
         with temporary_mock() as (h, p, _st):
             with SCPClient(h, p, timeout=4.0) as client:
                 return _execute_on_client(client, cfg, categories, True, cmd)
-    with SCPClient(ip, port, timeout=4.0) as client:
+    with SCPClient(ip, port, timeout=4.0, source_ip=source_ip) as client:
         return _execute_on_client(client, cfg, categories, False, cmd)
 
 
