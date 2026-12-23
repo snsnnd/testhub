@@ -225,11 +225,12 @@ class SCPClient:
             return {**res, "ok": False, "error": f"应答体过短({len(body)})", "value": ""}
         w0, w1, w2, w3 = struct.unpack("<IIII", body[:16])
         val = body[16:].split(b"\x00", 1)[0].decode("gb18030", errors="replace").strip()
-        # 兼容真机格式 (w0=body_len, w1=4, w2=img_w, w3=img_h) 与 Mock 格式 (w0=0)
+        # 兼容真机格式 (w0=body_len, w1=4, w2/w3 可能残留复用缓冲区字节) 与 Mock 格式 (w0=0)
         if w0 == len(body) or w0 == 0:
+            img_size = f"{w2}x{w3}" if (1 <= w2 <= 16384 and 1 <= w3 <= 16384) else ""
             return {
                 **res, "ok": True, "status_code": 0, "value": val, "error": "",
-                "img_size": f"{w2}x{w3}" if (w2 and w3) else "",
+                "img_size": img_size,
             }
         return {**res, "ok": False, "status_code": w0, "value": val, "error": val or f"status={w0}"}
 
@@ -238,18 +239,20 @@ class SCPClient:
         payload = comp.encode("gb18030") + b"\x00" + attr.encode("gb18030") + b"\x00" + str(value).encode("gb18030") + b"\x00"
         res = self._request(MSG_SET_ATTR_REQ, MSG_SET_ATTR_RESP, payload)
         body = res.pop("body")
-        # 真机 0x0087 格式：ACK 固定 12 字节头 (body 为空)，ver=0 seq=0 表示收到；失败原因可能经 0x001F 推送
+        # 真机 0x0087 格式：ACK 固定 12 字节头 (body 为空)，ver=0；
+        # 注意真机复用响应缓冲区，头部 seq 字段可能残留非零字节（如 0x01010000，且同连接 0x0083/0x0084/0x0085 亦相同），
+        # 并非错误码；写入拒绝原因经 0x001F 推送。
         if len(body) == 0:
             err_logs = self.async_logs[log_before:]
             err_hits = [
                 ln.split("[0x001F] ", 1)[-1]
                 for ln in err_logs
-                if any(k in ln for k in ("不在枚举", "找不到", "失败", "越界", "非法", "错误")) and (attr in ln or comp in ln or "范围" in ln)
+                if "GetAttrVal" not in ln
+                and any(k in ln for k in ("不在枚举", "找不到", "失败", "越界", "非法", "错误"))
+                and (attr in ln or comp in ln or "范围" in ln)
             ]
-            seq_code = res.get("seq", 0)
-            if seq_code != 0 or err_hits:
-                reason = err_hits[-1] if err_hits else f"设备拒绝写入 (ver={res.get('ver')}, code={seq_code})"
-                return {**res, "ok": False, "status_code": seq_code or 1, "value": "", "error": reason}
+            if err_hits:
+                return {**res, "ok": False, "status_code": 1, "value": "", "error": err_hits[-1]}
             return {**res, "ok": True, "status_code": 0, "value": str(value), "error": ""}
         if len(body) < 4:
             return {**res, "ok": False, "error": f"应答体过短({len(body)})", "value": ""}

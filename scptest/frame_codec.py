@@ -67,7 +67,7 @@ def decode_frame_hex(hex_str: str) -> dict[str, Any]:
             val = body[16:].split(b"\x00", 1)[0].decode("gb18030", errors="replace")
             if w0 == len(body) or w0 == 0:
                 fields.append({"k": "状态", "v": "成功"})
-                if cmd == 0x0084 and w0 == len(body) and w2 and w3:
+                if cmd == 0x0084 and w0 == len(body) and 1 <= w2 <= 16384 and 1 <= w3 <= 16384:
                     fields.append({"k": "图像尺寸", "v": f"{w2}×{w3}"})
             else:
                 fields.append({"k": "状态", "v": f"{w0} (失败)"})
@@ -91,7 +91,7 @@ def decode_frame_hex(hex_str: str) -> dict[str, Any]:
             fields.append({"k": "写入值", "v": parts[2] if parts[2] != "" else "(空)"})
     elif cmd == 0x0087:
         if len(body) == 0:
-            fields.append({"k": "状态", "v": "已确认 (ACK)" if seq == 0 else f"失败 (code={seq})"})
+            fields.append({"k": "状态", "v": "已确认 (ACK)"})
         elif len(body) >= 4:
             status = struct.unpack("<I", body[:4])[0]
             msg = body[4:].split(b"\x00", 1)[0].decode("gb18030", errors="replace")
