@@ -23,3 +23,13 @@ environments/*.local.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Project-specific test data, legacy SCP configs & local docs (keep source-only repo)
+projects/
+docs/
+profiles/
+baselines/
+checklists/
+suites/
+interfaces/
+data/interfaces_catalog.json
