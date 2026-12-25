@@ -1,417 +1,301 @@
 # -*- coding: utf-8 -*-
 """
-流程库 (flows/*.yaml) — 节点连线图（Graph）模型
-- 同时兼容旧版线性 `steps` YAML（加载时自动排版转换为 `nodes` + `edges`）
-- 覆盖 4 大类原子积木：
-  1. 接口与变量：读取参数 / 写入参数 / 存变量 / 快照 / 快照对比 / 自动还原
-  2. 设备动作：连接自检 / 触发读码 / 保存配置 / 断电重启 / 灯灭检查 / 存活检查 / 遥测采集 / 恢复出厂
-  3. 流程控制：循环 (body/done) / 条件分支 (true/false) / 等待延时
-  4. 断言：变量/表达式断言 (pass/fail)
+项目级流程库（projects/<project_id>/flows/*.yaml）— 直接存储 GenericEngine 原生 Plan/Graph 格式。
+零硬件依赖、零旧版兼容层。
 """
 from __future__ import annotations
 
+import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from . import if_config
-from .protocol import ROOT_DIR
+from .core import default_root_dir, project_subdir
 
-FLOWS_DIR = ROOT_DIR / "flows"
+ROOT_DIR = default_root_dir()
 
-ATOMS: list[dict[str, Any]] = [
-    # 接口与变量
+# 内置由引擎直接解释执行的控制节点元数据
+BUILTIN_NODE_SPECS: list[dict[str, Any]] = [
     {
-        "action": "get_param", "group": "接口与变量", "label": "读取参数", "color": "#0d9488",
-        "target_mode": "param", "target_hint": "从接口配置集选择", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": True, "lane": "device",
+        "action": "control.loop",
+        "group": "控制与断言",
+        "label": "循环",
+        "description": "图级循环节点（body 循环体 / done 完成后）",
+        "color": "#7c3aed",
+        "lane": "control",
+        "ports": ["body", "done"],
+        "required_resource": None,
+        "params_schema": {
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "title": "循环次数", "default": 3},
+                "var": {"type": "string", "title": "循环变量名", "default": "i"},
+            },
+            "required": ["count"],
+        },
     },
     {
-        "action": "set_param", "group": "接口与变量", "label": "写入参数", "color": "#0f766e",
-        "target_mode": "param", "target_hint": "从接口配置集选择", "value_hint": "写入值（支持 {{var}}）",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
+        "action": "control.call_flow",
+        "group": "控制与断言",
+        "label": "调用子流程",
+        "description": "复用已有子流程（支持 flow_id 或内联 subflows）",
+        "color": "#6366f1",
+        "lane": "control",
+        "ports": ["pass", "fail"],
+        "required_resource": None,
+        "params_schema": {
+            "type": "object",
+            "properties": {
+                "flow_id": {"type": "string", "title": "子流程 ID"},
+                "isolate_vars": {"type": "boolean", "title": "隔离子流程变量", "default": False},
+            },
+            "required": ["flow_id"],
+        },
     },
     {
-        "action": "save_var", "group": "接口与变量", "label": "设置变量", "color": "#0891b2",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "变量值（支持 {{last}}）",
-        "default_op": "ok", "ports": ["out"], "has_var": True, "lane": "control",
+        "action": "control.for_each",
+        "group": "控制与断言",
+        "label": "遍历集合",
+        "description": "遍历列表或 JSON 数组（body 循环体 / done 完成后）",
+        "color": "#7c3aed",
+        "lane": "control",
+        "ports": ["body", "done"],
+        "required_resource": None,
+        "params_schema": {
+            "type": "object",
+            "properties": {
+                "items": {"title": "列表或 {{var}}"},
+                "var": {"type": "string", "title": "当前项变量名", "default": "item"},
+                "index_var": {"type": "string", "title": "索引变量名(1起)", "default": "index"},
+                "max_items": {"type": "integer", "title": "最大遍历数", "default": 200},
+            },
+            "required": ["items"],
+        },
     },
     {
-        "action": "snapshot", "group": "接口与变量", "label": "参数快照", "color": "#0284c7",
-        "target_mode": "text", "target_hint": "快照名，如 base", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    {
-        "action": "diff_check", "group": "接口与变量", "label": "对比快照", "color": "#0369a1",
-        "target_mode": "text", "target_hint": "快照名，如 base", "value_hint": "期望变化数(默认0)",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "control",
-    },
-    {
-        "action": "restore_all", "group": "接口与变量", "label": "自动还原", "color": "#059669",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    # 设备动作
-    {
-        "action": "connect_check", "group": "设备动作", "label": "连接自检", "color": "#2563eb",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    {
-        "action": "trigger_decode", "group": "设备动作", "label": "触发读码", "color": "#1d4ed8",
-        "target_mode": "text", "target_hint": "如 CODE128:ABC;123 或 EMPTY", "value_hint": "可选",
-        "default_op": "eq", "ports": ["out"], "has_var": True, "lane": "channel",
-    },
-    {
-        "action": "capture_image", "group": "设备动作", "label": "抓取图像", "color": "#0284c7",
-        "target_mode": "text", "target_hint": "默认 图像检测器-4", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "channel",
-    },
-    {
-        "action": "save_config", "group": "设备动作", "label": "保存配置", "color": "#4f46e5",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    {
-        "action": "power_cycle", "group": "设备动作", "label": "断电重启", "color": "#d97706",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "等待上电(ms)，如 200",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    {
-        "action": "telemetry", "group": "设备动作", "label": "遥测采集", "color": "#0ea5e9",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": True, "lane": "channel",
-    },
-    {
-        "action": "check_led", "group": "设备动作", "label": "灯灭检查", "color": "#10b981",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "channel",
-    },
-    {
-        "action": "check_alive", "group": "设备动作", "label": "存活检查", "color": "#10b981",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    {
-        "action": "factory_reset", "group": "设备动作", "label": "恢复出厂", "color": "#dc2626",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "无需填写",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "device",
-    },
-    # 流程控制与断言
-    {
-        "action": "loop", "group": "控制与断言", "label": "循环", "color": "#7c3aed",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "循环次数，如 5",
-        "default_op": "ok", "ports": ["body", "done"], "has_var": True, "lane": "control",
-    },
-    {
-        "action": "condition", "group": "控制与断言", "label": "条件分支", "color": "#9333ea",
-        "target_mode": "text", "target_hint": "左值（留空取 {{last}}）", "value_hint": "无需填写",
-        "default_op": "contains", "ports": ["true", "false"], "has_var": False, "lane": "control",
-    },
-    {
-        "action": "assert_expr", "group": "控制与断言", "label": "断言校验", "color": "#c026d3",
-        "target_mode": "text", "target_hint": "被测值（留空取 {{last}}）", "value_hint": "无需填写",
-        "default_op": "eq", "ports": ["out"], "has_var": False, "lane": "control",
-    },
-    {
-        "action": "sleep_ms", "group": "控制与断言", "label": "等待延时", "color": "#64748b",
-        "target_mode": "none", "target_hint": "无需填写", "value_hint": "毫秒数，如 200",
-        "default_op": "ok", "ports": ["out"], "has_var": False, "lane": "control",
+        "action": "control.while",
+        "group": "控制与断言",
+        "label": "条件循环",
+        "description": "当安全表达式为真时重复执行（支持轮询等待，带上限保护）",
+        "color": "#6d28d9",
+        "lane": "control",
+        "ports": ["body", "done"],
+        "required_resource": None,
+        "params_schema": {
+            "type": "object",
+            "properties": {
+                "condition": {"type": "string", "title": "条件表达式（如 count < 5）"},
+                "max_iters": {"type": "integer", "title": "最大次数", "default": 50},
+                "var": {"type": "string", "title": "轮次变量名", "default": "i"},
+                "interval_ms": {"type": "integer", "title": "轮询间隔(ms)", "default": 0},
+            },
+            "required": ["condition"],
+        },
     },
 ]
 
-ATOM_MAP = {a["action"]: a for a in ATOMS}
-
-PORT_LABELS = {
+PORT_LABELS: dict[str, str] = {
     "out": "",
+    "always": "",
     "body": "循环体",
     "done": "完成后",
     "true": "满足",
     "false": "不满足",
+    "pass": "通过",
+    "fail": "失败",
 }
-
-
-def _default_if_cfg() -> str:
-    cfgs = if_config.list_configs()
-    return cfgs[0]["name"] if cfgs else ""
 
 
 def _safe_id(s: str) -> str:
     return re.sub(r"[^0-9A-Za-z._\-\u4e00-\u9fa5]+", "_", s.strip()).strip("_") or "flow"
 
 
-def steps_to_graph(steps: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """将旧版线性 steps 列表确定性转换为节点连线图（每行 4 个，S 形整齐折行）。"""
-    nodes: list[dict[str, Any]] = []
-    edges: list[dict[str, str]] = []
-    cols = 4
-    gx, gy = 264, 152
-    sx, sy = 48, 56
-    for i, s in enumerate(steps):
-        row = i // cols
-        col = i % cols
-        if row % 2 == 1:
-            col = (cols - 1) - col
-        nid = f"n{i + 1}"
-        nodes.append({
-            "id": nid,
-            "action": str(s.get("action", "sleep_ms")),
-            "x": sx + col * gx,
-            "y": sy + row * gy,
-            "params": {
-                "target": str(s.get("target", "") or ""),
-                "value": str(s.get("value", "") if s.get("value") is not None else ""),
-                "expect_op": str(s.get("expect_op", "ok") or "ok"),
-                "expect_val": str(s.get("expect_val", "") if s.get("expect_val") is not None else ""),
-                "var": str(s.get("var", "") or ""),
-                "on_fail": str(s.get("on_fail", "continue") or "continue"),
-                "note": str(s.get("note", "") or ""),
-            },
+def flows_dir(project_id: str) -> Path:
+    return project_subdir(ROOT_DIR, project_id, "flows")
+
+
+def runs_dir(project_id: str) -> Path:
+    return project_subdir(ROOT_DIR, project_id, "runs")
+
+
+def _flow_path(fid: str, project_id: str) -> Path:
+    fd = flows_dir(project_id)
+    safe = _safe_id(fid)
+    p = (fd / f"{safe}.yaml").resolve()
+    if p.parent != fd.resolve():
+        raise ValueError(f"非法流程 ID: {fid!r}")
+    return p
+
+
+def _infer_category(d: dict[str, Any], fid: str, name: str, tags: list[str]) -> str:
+    explicit = str(d.get("category") or "").strip()
+    if explicit:
+        return explicit
+    hay = f"{fid} {name} {' '.join(tags)}".lower()
+    if any(k in hay for k in ("destructive", "isolation", "破坏", "隔离")):
+        return "破坏性隔离"
+    if any(k in hay for k in ("ui", "desktop", "上位机", "mgdev", "human")):
+        return "上位机 UI"
+    if any(k in hay for k in ("perf", "stress", "kpi", "bench", "压测", "性能")):
+        return "性能与压测"
+    if any(k in hay for k in ("persist", "reboot", "upgrade", "持久化", "重启", "升级")):
+        return "持久化与恢复"
+    if any(k in hay for k in ("fuzz", "dirty", "boundary", "torture", "脏", "边界", "异常")):
+        return "边界与异常"
+    if any(k in hay for k in ("interface", "modbus", "protocol", "framing", "接口", "协议", "控制命令")):
+        return "接口与协议"
+    if any(k in hay for k in ("e2e", "biz", "regex", "timing", "ledger", "业务", "时序", "组合", "正则", "五本账", "production")):
+        return "业务功能"
+    return "其他"
+
+
+def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
+    fd = flows_dir(project_id)
+    if not fd.is_dir():
+        return []
+    ql = q.strip().lower()
+    out: list[dict[str, Any]] = []
+    for p in sorted(fd.glob("*.yaml")):
+        try:
+            d = yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}
+        except Exception:
+            continue
+        fid = str(d.get("id") or p.stem)
+        name = str(d.get("name") or fid)
+        desc = str(d.get("description") or "")
+        tags = [str(t) for t in (d.get("tags") or []) if t]
+        category = _infer_category(d, fid, name, tags)
+        if ql and ql not in f"{fid} {name} {desc} {category} {' '.join(tags)}".lower():
+            continue
+        nodes = d.get("nodes") or []
+        steps = d.get("steps") or []
+        edges = d.get("edges") or []
+        node_count = len(nodes) if nodes else len(steps)
+        edge_count = len(edges) if nodes else max(0, len(steps) - 1)
+        has_branch = any(e.get("port") not in ("", "out", "always", None) for e in edges)
+        is_destructive = any(str(t).lower() in ("destructive", "danger") for t in tags) or category == "破坏性隔离"
+        out.append({
+            "id": fid,
+            "project_id": project_id,
+            "name": name,
+            "description": desc,
+            "category": category,
+            "tags": tags,
+            "destructive": is_destructive,
+            "node_count": node_count,
+            "edge_count": edge_count,
+            "has_branch": has_branch,
+            "updated_at": d.get("updated_at") or datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
         })
-        if i > 0:
-            edges.append({"from": f"n{i}", "port": "out", "to": nid})
-    return nodes, edges
+    return out
 
 
-def _normalize_graph(d: dict[str, Any]) -> dict[str, Any]:
-    """确保任何流程对象都带有合法的 nodes / edges。"""
-    if isinstance(d.get("nodes"), list) and d.get("nodes"):
-        nodes = []
-        for idx, n in enumerate(d["nodes"], 1):
-            p = n.get("params") if isinstance(n.get("params"), dict) else {}
-            nodes.append({
-                "id": str(n.get("id") or f"n{idx}"),
-                "action": str(n.get("action") or "sleep_ms"),
-                "x": int(round(float(n.get("x", 48 + (idx - 1) * 260)))),
-                "y": int(round(float(n.get("y", 60)))),
-                "params": {
-                    "target": str(p.get("target", "") or ""),
-                    "value": str(p.get("value", "") if p.get("value") is not None else ""),
-                    "expect_op": str(p.get("expect_op", "ok") or "ok"),
-                    "expect_val": str(p.get("expect_val", "") if p.get("expect_val") is not None else ""),
-                    "var": str(p.get("var", "") or ""),
-                    "on_fail": str(p.get("on_fail", "continue") or "continue"),
-                    "note": str(p.get("note", "") or ""),
-                },
-            })
-        valid_ids = {n["id"] for n in nodes}
-        edges = []
-        for e in (d.get("edges") or []):
-            fr, to = str(e.get("from", "")), str(e.get("to", ""))
-            if fr in valid_ids and to in valid_ids and fr != to:
-                edges.append({
-                    "from": fr,
-                    "port": str(e.get("port") or "out"),
-                    "to": to,
-                })
-        d["nodes"] = nodes
-        d["edges"] = edges
-    else:
-        nodes, edges = steps_to_graph(d.get("steps") or [])
-        d["nodes"] = nodes
-        d["edges"] = edges
+def load_flow(fid: str, project_id: str = "hub") -> dict[str, Any]:
+    p = _flow_path(fid, project_id)
+    if not p.is_file():
+        raise FileNotFoundError(f"项目 {project_id} 中找不到流程: {fid}")
+    d = yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}
+    d.setdefault("id", fid)
+    d["project_id"] = project_id
+    d.setdefault("name", fid)
+    d.setdefault("description", "")
+    d.setdefault("mode", "once")
+    d.setdefault("resources", {})
+    d.setdefault("nodes", [])
+    d.setdefault("edges", [])
     return d
 
 
-def _seed_templates() -> list[dict[str, Any]]:
-    if_name = _default_if_cfg()
-    return [
-        {
-            "id": "qr_limit_loop",
-            "name": "QR 训练上限（循环 + 分支示例）",
-            "interface_config": if_name,
-            "description": "用循环节点连训 5 次，再验证第 6 次被拒绝且总数保持 5。",
-            "nodes": [
-                {"id": "n1", "action": "set_param", "x": 40, "y": 140, "params": {"target": "s5.参数复位", "value": "true", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "stop", "note": "先清空样本"}},
-                {"id": "n2", "action": "loop", "x": 295, "y": 140, "params": {"target": "", "value": "5", "expect_op": "ok", "expect_val": "", "var": "i", "on_fail": "continue", "note": "连训 5 次"}},
-                {"id": "n3", "action": "set_param", "x": 570, "y": 50, "params": {"target": "s5.采样并训练", "value": "true", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "第 {{i}} 次训练"}},
-                {"id": "n4", "action": "set_param", "x": 570, "y": 230, "params": {"target": "s5.采样并训练", "value": "true", "expect_op": "fail", "expect_val": "", "var": "", "on_fail": "continue", "note": "第 6 次必须拒绝"}},
-                {"id": "n5", "action": "get_param", "x": 830, "y": 230, "params": {"target": "s5.训练样本个数", "value": "", "expect_op": "eq", "expect_val": "5", "var": "qr_cnt", "on_fail": "continue", "note": "核对总数保持 5"}},
-                {"id": "n6", "action": "condition", "x": 1090, "y": 230, "params": {"target": "{{qr_cnt}}", "value": "", "expect_op": "eq", "expect_val": "5", "var": "", "on_fail": "continue", "note": "是否严格等于 5"}},
-                {"id": "n7", "action": "telemetry", "x": 1360, "y": 140, "params": {"target": "", "value": "", "expect_op": "ok", "expect_val": "", "var": "tel", "on_fail": "continue", "note": "采一次设备状态"}},
-                {"id": "n8", "action": "check_alive", "x": 1360, "y": 320, "params": {"target": "", "value": "", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "异常时确认存活"}},
-            ],
-            "edges": [
-                {"from": "n1", "port": "out", "to": "n2"},
-                {"from": "n2", "port": "body", "to": "n3"},
-                {"from": "n2", "port": "done", "to": "n4"},
-                {"from": "n4", "port": "out", "to": "n5"},
-                {"from": "n5", "port": "out", "to": "n6"},
-                {"from": "n6", "port": "true", "to": "n7"},
-                {"from": "n6", "port": "false", "to": "n8"},
-            ],
-        },
-        {
-            "id": "semicolon_auto_restore",
-            "name": "含分号条码与自动还原",
-            "interface_config": if_name,
-            "description": "改前缀/后缀并触发含分号条码，最后用自动还原节点恢复原参数。",
-            "nodes": [
-                {"id": "n1", "action": "connect_check", "x": 40, "y": 120, "params": {"target": "", "value": "", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "stop", "note": "连接与版本"}},
-                {"id": "n2", "action": "snapshot", "x": 295, "y": 120, "params": {"target": "base", "value": "", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "保存运行前快照"}},
-                {"id": "n3", "action": "set_param", "x": 550, "y": 120, "params": {"target": "s6.条码信息前缀", "value": "SN:", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "加前缀"}},
-                {"id": "n4", "action": "set_param", "x": 805, "y": 120, "params": {"target": "s6.条码信息后缀", "value": "", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "清后缀"}},
-                {"id": "n5", "action": "trigger_decode", "x": 295, "y": 280, "params": {"target": "CODE128:ABC;123456;END", "value": "", "expect_op": "eq", "expect_val": "SN:ABC;123456;END", "var": "barcode", "on_fail": "continue", "note": "分号后不得截断"}},
-                {"id": "n6", "action": "restore_all", "x": 550, "y": 280, "params": {"target": "", "value": "", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "一键还原所有改动"}},
-                {"id": "n7", "action": "diff_check", "x": 805, "y": 280, "params": {"target": "base", "value": "0", "expect_op": "ok", "expect_val": "", "var": "", "on_fail": "continue", "note": "确认与快照一致"}},
-            ],
-            "edges": [
-                {"from": "n1", "port": "out", "to": "n2"},
-                {"from": "n2", "port": "out", "to": "n3"},
-                {"from": "n3", "port": "out", "to": "n4"},
-                {"from": "n4", "port": "out", "to": "n5"},
-                {"from": "n5", "port": "out", "to": "n6"},
-                {"from": "n6", "port": "out", "to": "n7"},
-            ],
-        },
-        {
-            "id": "dirty_value_fuzz",
-            "name": "非法类型与脏数据注入测试",
-            "interface_config": if_name,
-            "description": "给接口注入错误枚举/布尔/负数/文字/非法IP/坏正则，验证设备拒绝且不崩溃。",
-            "steps": [
-                {"action": "set_param", "target": "s1.触发信号模式", "value": "99", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "枚举写整数 99"},
-                {"action": "set_param", "target": "s1.工作模式", "value": "999", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "工作模式写非法整数"},
-                {"action": "set_param", "target": "s1.读码超时时间_ms", "value": "-100", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "负数超时"},
-                {"action": "set_param", "target": "s1.读码超时时间_ms", "value": "abc", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "文字超时"},
-                {"action": "set_param", "target": "s15.新IP地址", "value": "999.999.999.999", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "非法 IPv4"},
-                {"action": "set_param", "target": "s7.正则表达式0", "value": "([unclosed", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "语法错误正则"},
-                {"action": "set_param", "target": "s1.瞄准灯使能", "value": "2", "expect_op": "fail", "expect_val": "", "on_fail": "continue", "note": "布尔写整数 2"},
-                {"action": "check_alive", "target": "", "value": "", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "确认未崩溃断连"},
-                {"action": "trigger_decode", "target": "QR:ALIVE_OK", "value": "", "expect_op": "contains", "expect_val": "ALIVE_OK", "on_fail": "continue", "note": "脏数据后读码正常"},
-            ],
-        },
-        {
-            "id": "persist_reboot",
-            "name": "持久化与 QR 训练重启保留",
-            "interface_config": if_name,
-            "description": "验证未保存重启回滚、保存重启保留，以及 QR 训练个数重启不归零。",
-            "steps": [
-                {"action": "set_param", "target": "s6.读码失败反馈信息", "value": "TEMP_NG", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "临时修改不保存"},
-                {"action": "power_cycle", "target": "", "value": "200", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "断电重启"},
-                {"action": "get_param", "target": "s6.读码失败反馈信息", "value": "", "expect_op": "eq", "expect_val": "NR", "on_fail": "continue", "note": "未保存应回滚为 NR"},
-                {"action": "set_param", "target": "s6.读码失败反馈信息", "value": "SAVED_NG", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "修改"},
-                {"action": "save_config", "target": "", "value": "", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "保存到 Flash"},
-                {"action": "power_cycle", "target": "", "value": "200", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "断电重启"},
-                {"action": "get_param", "target": "s6.读码失败反馈信息", "value": "", "expect_op": "eq", "expect_val": "SAVED_NG", "on_fail": "continue", "note": "保存后必须保留"},
-                {"action": "set_param", "target": "s5.参数复位", "value": "true", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "清空 QR 样本"},
-                {"action": "set_param", "target": "s5.采样并训练", "value": "true", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "训练第 1 个"},
-                {"action": "set_param", "target": "s5.采样并训练", "value": "true", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "训练第 2 个"},
-                {"action": "save_config", "target": "", "value": "", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "保存训练状态"},
-                {"action": "power_cycle", "target": "", "value": "200", "expect_op": "ok", "expect_val": "", "on_fail": "stop", "note": "断电重启"},
-                {"action": "get_param", "target": "s5.训练样本个数", "value": "", "expect_op": "eq", "expect_val": "2", "on_fail": "continue", "note": "重启后不得归零"},
-                {"action": "set_param", "target": "s6.读码失败反馈信息", "value": "NR", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "还原默认值"},
-                {"action": "save_config", "target": "", "value": "", "expect_op": "ok", "expect_val": "", "on_fail": "continue", "note": "保存还原"},
-            ],
-        },
-    ]
+def save_flow(data: dict[str, Any], project_id: str = "hub") -> dict[str, Any]:
+    fd = flows_dir(project_id)
+    fd.mkdir(parents=True, exist_ok=True)
+    fid = _safe_id(str(data.get("id") or data.get("name") or "flow"))
+    payload = dict(data)
+    payload["id"] = fid
+    payload["project_id"] = project_id
+    payload.setdefault("name", fid)
+    payload.setdefault("mode", "once")
+    payload.setdefault("resources", {})
+    payload.setdefault("nodes", [])
+    payload.setdefault("edges", [])
+    payload["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    _flow_path(fid, project_id).write_text(
+        yaml.safe_dump(payload, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    return payload
 
 
-def ensure_seed_flows() -> None:
-    FLOWS_DIR.mkdir(parents=True, exist_ok=True)
-    if any(FLOWS_DIR.glob("*.yaml")):
-        return
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    for fl in _seed_templates():
-        fl = _normalize_graph(fl)
-        fl.pop("steps", None)
-        fl["updated_at"] = now
-        (FLOWS_DIR / f"{fl['id']}.yaml").write_text(
-            yaml.safe_dump(fl, allow_unicode=True, sort_keys=False),
-            encoding="utf-8",
-        )
+def delete_flow(fid: str, project_id: str = "hub") -> bool:
+    p = _flow_path(fid, project_id)
+    if not p.is_file():
+        return False
+    p.unlink()
+    return True
 
 
-def ensure_graph_examples() -> None:
-    """若目录里尚无展示循环/分支或自动还原的新图模板，则补齐这两条示范流程。"""
-    FLOWS_DIR.mkdir(parents=True, exist_ok=True)
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    for fl in _seed_templates()[:2]:
-        p = FLOWS_DIR / f"{fl['id']}.yaml"
-        if not p.exists():
-            fl = _normalize_graph(fl)
-            fl["updated_at"] = now
-            p.write_text(yaml.safe_dump(fl, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
-
-def list_flows(q: str = "") -> list[dict[str, Any]]:
-    ensure_seed_flows()
-    ensure_graph_examples()
-    kw = q.strip().lower()
-    out = []
-    for p in sorted(FLOWS_DIR.glob("*.yaml")):
+def list_flow_reports(project_id: str = "hub") -> list[dict[str, Any]]:
+    rd = runs_dir(project_id)
+    if not rd.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for d in sorted(rd.iterdir(), reverse=True):
+        if not d.is_dir() or not (d / "manifest.json").is_file():
+            continue
+        if (d / "results.json").is_file():
+            continue
         try:
-            d = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-            fid = d.get("id") or p.stem
-            name = d.get("name", p.stem)
-            desc = d.get("description", "")
-            if kw and kw not in f"{fid} {name} {desc}".lower():
-                continue
-            nodes = d.get("nodes") if isinstance(d.get("nodes"), list) else d.get("steps", [])
-            has_branch = any(n.get("action") in ("loop", "condition") for n in (nodes or []))
+            m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+            s = json.loads((d / "summary.json").read_text(encoding="utf-8")) if (d / "summary.json").is_file() else {}
             out.append({
-                "id": fid,
-                "file": p.name,
-                "name": name,
-                "description": desc,
-                "interface_config": d.get("interface_config", ""),
-                "node_count": len(nodes or []),
-                "step_count": len(nodes or []),
-                "has_branch": has_branch,
-                "updated_at": d.get("updated_at", ""),
+                "run_id": d.name,
+                "flow_id": m.get("plan_id", ""),
+                "flow_name": m.get("plan_name", d.name),
+                "mode": m.get("mode", "once"),
+                "finished_at": m.get("started_at", ""),
+                "summary": s,
+                "has_report": (d / "report.html").is_file(),
             })
         except Exception:
-            pass
-    out.sort(key=lambda x: (not x["has_branch"], x["id"]))
+            continue
     return out
 
 
-def load_flow(fid: str) -> dict[str, Any]:
-    ensure_seed_flows()
-    ensure_graph_examples()
-    fname = fid if fid.endswith(".yaml") else f"{fid}.yaml"
-    p = FLOWS_DIR / fname
-    if not p.is_file() or p.resolve().parent != FLOWS_DIR.resolve():
-        raise FileNotFoundError(f"流程不存在: {fid}")
-    d = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    d["id"] = d.get("id") or p.stem
-    d["name"] = d.get("name") or d["id"]
-    d["interface_config"] = d.get("interface_config") or _default_if_cfg()
-    d["description"] = d.get("description") or ""
-    return _normalize_graph(d)
-
-
-def save_flow(data: dict[str, Any]) -> dict[str, Any]:
-    FLOWS_DIR.mkdir(parents=True, exist_ok=True)
-    fid = _safe_id(str(data.get("id") or f"flow_{datetime.now().strftime('%H%M%S')}"))
-    norm = _normalize_graph({
-        "id": fid,
-        "name": str(data.get("name") or fid).strip(),
-        "interface_config": str(data.get("interface_config") or _default_if_cfg()),
-        "description": str(data.get("description") or "").strip(),
-        "nodes": data.get("nodes"),
-        "edges": data.get("edges"),
-        "steps": data.get("steps"),
-    })
-    out = {
-        "id": norm["id"],
-        "name": norm["name"],
-        "interface_config": norm["interface_config"],
-        "description": norm["description"],
-        "nodes": norm["nodes"],
-        "edges": norm["edges"],
-        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+def load_flow_report(run_id: str, project_id: str = "hub") -> dict[str, Any] | None:
+    rd = runs_dir(project_id)
+    d = (rd / run_id).resolve()
+    if not d.is_dir() or d.parent != rd.resolve():
+        return None
+    mp = d / "manifest.json"
+    if not mp.is_file():
+        return None
+    manifest = json.loads(mp.read_text(encoding="utf-8"))
+    summary = json.loads((d / "summary.json").read_text(encoding="utf-8")) if (d / "summary.json").is_file() else {}
+    diff = json.loads((d / "config_diff.json").read_text(encoding="utf-8")) if (d / "config_diff.json").is_file() else []
+    steps: list[dict[str, Any]] = []
+    sp = d / "steps.jsonl"
+    if sp.is_file():
+        for line in sp.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                steps.append(json.loads(line))
+    return {
+        "run_id": run_id,
+        "manifest": manifest,
+        "summary": summary,
+        "config_diff": diff,
+        "steps": steps,
+        "has_report": (d / "report.html").is_file(),
     }
-    p = FLOWS_DIR / f"{fid}.yaml"
-    p.write_text(yaml.safe_dump(out, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    return out
 
 
-def delete_flow(fid: str) -> None:
-    fname = fid if fid.endswith(".yaml") else f"{fid}.yaml"
-    p = FLOWS_DIR / fname
-    if p.is_file() and p.resolve().parent == FLOWS_DIR.resolve():
-        p.unlink()
+def delete_flow_report(run_id: str, project_id: str = "hub") -> bool:
+    rd = runs_dir(project_id)
+    d = (rd / run_id).resolve()
+    if not d.is_dir() or d.parent != rd.resolve():
+        return False
+    shutil.rmtree(d, ignore_errors=True)
+    return True

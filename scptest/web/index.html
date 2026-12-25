@@ -2,223 +2,483 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>scptest · 测试工作台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TestHub Studio · 通用插件化自动化测试工作台</title>
+  <link rel="stylesheet" href="/static/css/base.css?v=studio9" />
+  <link rel="stylesheet" href="/static/css/flow.css?v=studio9" />
+  <link rel="stylesheet" href="/static/css/components.css?v=studio18" />
+  <link rel="stylesheet" href="/static/css/progress.css?v=studio21" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="brand-dot">ST</div>
-      <strong>scptest</strong>
-      <span>接口配置 · 流程编排</span>
-    </div>
-    <nav class="tabs">
-      <button class="active" data-p="config" onclick="switchPage('config')">接口配置</button>
-      <button data-p="report" onclick="switchPage('report')">测试与报告</button>
-      <button data-p="flow" onclick="switchPage('flow')">流程</button>
-    </nav>
-    <div class="muted" id="headerStats">加载中...</div>
-  </header>
+  <div class="studio-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="studio-rail" id="studioRail">
+      <div class="rail-brand">
+        <div class="brand-mark">TH</div>
+        <div class="brand-text" style="min-width:0">
+          <div class="brand-title">TestHub</div>
+          <div class="brand-sub">Automation Studio</div>
+        </div>
+      </div>
 
-  <main>
-    <!-- Page 1: Interface Config -->
-    <section class="page active" id="page-config">
-      <div class="card" style="padding:11px 14px">
+      <nav class="rail-nav">
+        <button class="nav-item active" data-view="overview" title="项目总览" onclick="switchView('overview')">
+          <span class="nav-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          <div class="nav-text">
+            <div class="nav-label">项目总览</div>
+            <div class="nav-desc">测试方案与汇总看板</div>
+          </div>
+        </button>
+
+        <button class="nav-item" data-view="flow" title="流程编排" onclick="switchView('flow')">
+          <span class="nav-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="9" width="6" height="6" rx="1.5"/><rect x="3" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h3v6h3M9 18h3v-6"/></svg>
+          </span>
+          <div class="nav-text">
+            <div class="nav-label">流程编排</div>
+            <div class="nav-desc">DAG 画布与运行控制</div>
+          </div>
+        </button>
+
+        <button class="nav-item" data-view="plugins" title="插件中心" onclick="switchView('plugins')">
+          <span class="nav-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 3h4a2 2 0 0 1 2 2v4l-3 3 3 3v4a2 2 0 0 1-2 2h-4l-3-3-3 3H5a2 2 0 0 1-2-2v-4l3-3-3-3V7a2 2 0 0 1 2-2h4z"/></svg>
+          </span>
+          <div class="nav-text">
+            <div class="nav-label">插件中心</div>
+            <div class="nav-desc">项目开关与用法详情</div>
+          </div>
+        </button>
+
+        <button class="nav-item" data-view="interfaces" title="接口库" onclick="switchView('interfaces')">
+          <span class="nav-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          </span>
+          <div class="nav-text">
+            <div class="nav-label">接口库</div>
+            <div class="nav-desc">项目专属 OpenAPI / SCP</div>
+          </div>
+        </button>
+
+        <button class="nav-item" data-view="reports" title="运行报告" onclick="switchView('reports')">
+          <span class="nav-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+          </span>
+          <div class="nav-text">
+            <div class="nav-label">运行报告</div>
+            <div class="nav-desc">状态筛选、明细与 Diff</div>
+          </div>
+        </button>
+      </nav>
+
+      <div class="rail-status">
+        <div class="between">
+          <span style="font-size:12px;font-weight:600">通用微内核 v3</span>
+          <span class="badge pass" id="railStatusBadge">就绪</span>
+        </div>
+        <div class="rail-status-meta" id="railStatusMeta">加载中...</div>
+        <button class="rail-status-btn" onclick="openMcpHint()">MCP Agent 接入命令</button>
+      </div>
+      <button class="rail-status-mini" onclick="openMcpHint()" title="通用微内核 v3 就绪 · 点击查看 MCP 接入命令">
+        <span class="status-dot-ok"></span>
+      </button>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="studio-main">
+      <header class="studio-topbar">
+        <div class="row" style="min-width:0">
+          <button class="rail-toggle-btn" id="railToggleBtn" onclick="toggleRail()" title="收起 / 展开左侧导航栏" aria-label="收起或展开左侧导航栏">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>
+          </button>
+
+          <div class="ctx-pill">
+            <label>项目</label>
+            <select id="ctxProject" onchange="switchProject(this.value)" style="min-width:128px"></select>
+            <button class="icon-mini-btn" title="新建项目" onclick="openProjectModal()">+</button>
+          </div>
+
+          <div class="ctx-pill">
+            <label>环境</label>
+            <select id="ctxEnv" onchange="onEnvChange()" style="min-width:120px">
+              <option value="">未使用环境</option>
+            </select>
+            <button class="icon-mini-btn" title="查看 / 编辑环境变量与目标地址" onclick="openEnvModal()">✎</button>
+          </div>
+          <span class="badge warn" id="envWarnBadge" style="display:none;cursor:pointer" onclick="openEnvModal()"></span>
+        </div>
+
         <div class="row">
-          <span class="muted">配置集：</span>
-          <select id="cfgSelect" style="min-width:220px" onchange="loadConfig(this.value)"></select>
-          <span id="dirtyIndicator" style="display:none" title="有未保存修改"><span class="dirty-dot"></span> <span class="muted">未保存</span></span>
-          <button class="btn btn-sm" onclick="saveAsConfig()">另存为</button>
-          <label class="btn btn-sm" style="cursor:pointer">
-            导入 (.zip/.xml/.json/.xlsx)
-            <input type="file" accept=".zip,.xml,.json,.xlsx" style="display:none" onchange="importFile(this)" />
-          </label>
-          <a class="btn btn-sm" id="btnExportCfg" href="#">导出 Excel</a>
-          <span class="spacer"></span>
-          <button class="btn btn-p" onclick="saveConfig()">保存配置集</button>
+          <span class="badge" id="jobStatusBadge" style="display:none;cursor:pointer" title="点击查看流程运行进度" onclick="focusActiveRun()"></span>
+          <button class="btn btn-sm" onclick="refreshAll()">刷新</button>
+          <button class="btn btn-sm" onclick="validateCurrentFlow()">预检</button>
+          <button class="btn btn-sm btn-danger" id="btnStopFlow" style="display:none" onclick="cancelActiveJob()">■ 停止</button>
+          <button class="btn btn-sm" id="btnStepFlow" title="执行当前选中节点（未选中时从首节点开始），视角自动跟随" onclick="runSingleStep()">单步运行</button>
+          <button class="btn btn-sm btn-primary" id="btnRunFlow" title="执行完整流程，默认不自动移动画布视角" onclick="runCurrentFlow()">▶ 全量运行</button>
+        </div>
+      </header>
+
+      <!-- 全局任务进度条（跨视图可见：本页或外部 /api/jobs 启动的任务） -->
+      <div class="global-task-strip" id="globalTaskStrip" style="display:none">
+        <span class="gts-dot" id="gtsDot"></span>
+        <div class="gts-main">
+          <div class="between" style="gap:10px">
+            <span class="gts-label" id="gtsLabel">运行进度</span>
+            <span class="gts-meta mono" id="gtsMeta"></span>
+          </div>
+          <div class="gts-bar"><div class="gts-fill" id="gtsFill"></div></div>
+        </div>
+        <div class="row" style="flex-shrink:0">
+          <button class="btn btn-sm" id="gtsViewBtn" onclick="focusActiveRun()">查看流程</button>
+          <button class="btn btn-sm btn-danger" id="gtsStopBtn" style="display:none" onclick="cancelActiveJob()">■ 停止</button>
+          <button class="icon-mini-btn" id="gtsCloseBtn" style="display:none" title="关闭进度条" onclick="dismissRunOverlay()">×</button>
         </div>
       </div>
 
-      <div class="split">
-        <!-- Left: Categories -->
-        <div class="card" style="padding:12px">
-          <div class="row" style="justify-content:space-between;margin-bottom:8px">
-            <strong style="font-size:13px">分类</strong>
-            <button class="btn btn-sm" onclick="addCategory()">+ 新建</button>
-          </div>
-          <div id="catList" style="max-height:calc(100vh - 230px);overflow-y:auto"></div>
-        </div>
-
-        <!-- Right: Search + Batch + Table -->
-        <div class="card">
-          <div class="row" style="margin-bottom:10px">
-            <input type="text" id="qInput" placeholder="搜索别名 / 属性名 / 组件 / 备注..." oninput="renderItemsTable()" style="width:240px" />
-            <select id="stFilter" onchange="renderItemsTable()">
-              <option value="">全部策略</option>
-              <option value="read">只读</option>
-              <option value="read_write">读写回读</option>
-              <option value="skip">跳过</option>
-            </select>
-            <select id="enFilter" onchange="renderItemsTable()">
-              <option value="">全部状态</option>
-              <option value="1">已启用</option>
-              <option value="0">未启用</option>
-            </select>
-            <span class="spacer"></span>
-            <span class="muted" id="filteredCount">0 项</span>
-          </div>
-
-          <div class="batch-bar">
-            <span class="muted">批量操作：</span>
-            <button class="btn btn-sm" onclick="batchEnable(true)">全部启用</button>
-            <button class="btn btn-sm" onclick="batchEnable(false)">全部禁用</button>
-            <select id="batchStrat" onchange="if(this.value){batchStrategy(this.value);this.value=''}">
-              <option value="">批量设策略…</option>
-              <option value="read">设为 只读</option>
-              <option value="read_write">设为 读写回读</option>
-              <option value="skip">设为 跳过</option>
-            </select>
-            <select id="batchCat" onchange="if(this.value){batchCategory(this.value);this.value=''}" style="max-width:170px">
-              <option value="">批量移入分类…</option>
-            </select>
-          </div>
-
-          <div style="max-height:calc(100vh - 295px);overflow-y:auto">
-            <table>
-              <thead>
-                <tr>
-                  <th style="width:46px">启用</th>
-                  <th style="min-width:210px">参数</th>
-                  <th style="width:140px">分类</th>
-                  <th style="width:108px">策略</th>
-                  <th style="width:124px">测试值</th>
-                  <th style="width:108px">期望</th>
-                  <th style="min-width:130px">备注</th>
-                </tr>
-              </thead>
-              <tbody id="itemsTbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Page 2: Test & Category Report -->
-    <section class="page" id="page-report">
-      <div class="card" style="padding:12px 14px">
-        <div class="row">
-          <span class="muted">配置集：</span>
-          <select id="runCfgSelect" style="min-width:200px" onchange="loadRunCategories(this.value)"></select>
-          <span class="muted">目标：</span>
-          <select id="runMode" onchange="document.getElementById('runIp').style.display=this.value==='real'?'inline-block':'none'">
-            <option value="mock">内置模拟机</option>
-            <option value="real">真机 IP</option>
-          </select>
-          <input type="text" id="runIp" value="192.168.124.88" class="mono" style="width:140px;display:none" />
-          <span class="muted">范围：</span>
-          <select id="runScope" onchange="document.getElementById('runCatWrap').style.display=this.value==='part'?'flex':'none'">
-            <option value="all">全部启用分类</option>
-            <option value="part">指定分类</option>
-          </select>
-          <span class="spacer"></span>
-          <button class="btn btn-p" id="btnRun" onclick="startTest()">▶ 开始测试</button>
-        </div>
-        <div id="runCatWrap" class="row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"></div>
-      </div>
-
-      <div class="split">
-        <div class="card" style="padding:12px">
-          <div class="row" style="justify-content:space-between;margin-bottom:8px">
-            <strong style="font-size:13px">历史报告</strong>
-            <button class="btn btn-sm" onclick="loadReportsList()">刷新</button>
-          </div>
-          <div id="repList" style="max-height:calc(100vh - 230px);overflow-y:auto"></div>
-        </div>
-
-        <div class="card" id="repDetail">
-          <div class="empty">点击右上角「▶ 开始测试」或选择左侧历史报告，按分类查看测试结果</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Page 3: Flow Node Graph Studio & Sequence Report -->
-    <section class="page" id="page-flow">
-      <div class="split" style="grid-template-columns:248px 1fr;gap:14px">
-        <div class="card" style="padding:12px">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px">
-            <strong style="font-size:13.5px">流程列表</strong>
-            <button class="btn btn-sm" onclick="newFlow()">+ 新建</button>
-          </div>
-          <input type="text" id="flSearch" placeholder="搜索流程..." style="width:100%;margin-bottom:10px" oninput="renderFlowList()" />
-          <div id="flList" style="max-height:calc(100vh - 205px);overflow-y:auto"></div>
-        </div>
-
-        <div style="min-width:0">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px">
-            <div class="flow-subnav">
-              <button class="active" data-fs="edit" onclick="switchFlowSub('edit')">画布编排</button>
-              <button data-fs="report" onclick="switchFlowSub('report')">执行报告</button>
+      <main class="studio-content">
+        <!-- 0. 项目总览（测试方案汇总看板） -->
+        <section id="view-overview" class="studio-view active">
+          <div class="section-head">
+            <div>
+              <h2>项目总览 · 测试方案</h2>
+              <p>项目 <b id="overviewProjLabel"></b> 执行覆盖率、分类汇总与最近失败项</p>
             </div>
             <div class="row">
-              <select id="flRunMode" onchange="document.getElementById('flRunIp').style.display=this.value==='real'?'inline-block':'none'">
-                <option value="mock">内置模拟机</option>
-                <option value="real">真机 IP</option>
-              </select>
-              <input type="text" id="flRunIp" value="192.168.124.88" class="mono" style="width:136px;display:none" />
-              <button class="btn btn-sm" onclick="saveFlow()">保存</button>
-              <button class="btn btn-p" id="btnRunFlow" onclick="runCurrentFlow()">▶ 运行流程</button>
+              <button class="btn btn-sm" onclick="loadReports()">刷新数据</button>
+              <button class="btn btn-sm" onclick="openProjectCasesTable()">完整测试用例表</button>
+              <button class="btn btn-sm" onclick="downloadOfflineReportZip()">导出离线报告包</button>
+              <button class="btn btn-sm" onclick="openProjectSummaryReport()">查看综合报告</button>
+              <button class="btn btn-sm btn-primary" onclick="switchView('flow')">进入流程编排</button>
             </div>
           </div>
+          <div id="overviewContainer" style="overflow-y:auto;flex:1;padding-bottom:12px"></div>
+        </section>
 
-          <div id="flSubEdit">
-            <div class="card" style="padding:12px 14px;margin-bottom:10px">
-              <div id="flMetaBar" class="fl-meta-row"></div>
-              <div class="fl-toolbar">
-                <div id="flPalette" class="fl-palette"></div>
-                <div class="fl-canvas-tools">
-                  <button class="btn btn-sm" onclick="autoLayoutGraph()" title="按拓扑自动排版">自动排版</button>
-                  <button class="btn btn-sm" onclick="fitGraphView()" title="居中显示">适应</button>
-                  <button class="btn btn-sm" onclick="zoomGraph(-0.1)">−</button>
-                  <span class="mono muted" id="flZoomLbl" style="min-width:38px;text-align:center">100%</span>
-                  <button class="btn btn-sm" onclick="zoomGraph(0.1)">+</button>
-                  <button class="btn btn-sm btn-d" onclick="deleteFlow()" title="删除当前流程">删除</button>
+        <!-- 1. 流程编排 -->
+        <section id="view-flow" class="studio-view">
+          <div class="card flow-toolbar">
+            <div class="row" style="min-width:0">
+              <button class="flow-switcher-btn" onclick="toggleStudioPopover('flowPopover')">
+                <span id="flowCurrentTitle">选择流程</span>
+                <span class="muted" style="font-size:10px">▾</span>
+              </button>
+              <span class="badge" id="flowStatsBadge">0 节点</span>
+              <span class="muted" id="flowCurrentDesc" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px"></span>
+            </div>
+
+            <div class="row">
+              <button class="btn btn-sm" id="btnOasImport" onclick="toggleStudioPopover('openapiPopover')">OpenAPI 导入</button>
+              <button class="btn btn-sm" id="btnHooks" onclick="openHooksModal()">钩子 (0/0)</button>
+              <button class="btn btn-sm btn-primary" onclick="toggleStudioPopover('pluginPopover')">+ 添加节点</button>
+              <button class="btn btn-sm" onclick="autoLayout()">自动排版</button>
+              <button class="btn btn-sm" onclick="saveCurrentFlow()">保存</button>
+            </div>
+
+            <!-- OpenAPI 一键生成草稿弹层 -->
+            <div class="popover-panel popover-plugins" id="openapiPopover" style="width:420px;max-width:92vw">
+              <div class="popover-head">
+                <div class="between">
+                  <b style="font-size:12.5px">从 OpenAPI 生成测试流程草稿</b>
+                  <button class="btn btn-sm" style="padding:2px 7px" onclick="closePopovers()">×</button>
+                </div>
+                <div class="muted" style="font-size:11px;margin-top:4px">自动识别 Bearer 鉴权、If-Match、ETag 提取与必填 JSON 模板；生成后自动保存为当前项目流程并同步到接口库。</div>
+              </div>
+              <div class="popover-body" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+                <div class="insp-field"><label>OpenAPI 文件 (.json / .yaml)</label><input type="file" id="oasFile" accept=".json,.yaml,.yml" style="font-size:11.5px" /></div>
+                <div class="insp-field"><label>基础 URL（可选，默认读当前环境）</label><input type="text" id="oasBaseUrl" class="mono" placeholder="http://110.40.187.100:8081" /></div>
+                <div class="row" style="gap:8px">
+                  <div class="insp-field" style="flex:1"><label>Tag 过滤（可选）</label><input type="text" id="oasTag" class="mono" placeholder="如 Projects" /></div>
+                  <div class="insp-field" style="flex:1"><label>路径前缀（可选）</label><input type="text" id="oasPrefix" class="mono" placeholder="如 /api/v1/projects" /></div>
+                </div>
+                <div class="between" style="margin-top:4px">
+                  <span id="oasErr" style="font-size:11px;color:#b91c1c"></span>
+                  <button class="btn btn-sm btn-primary" id="btnOasGen" onclick="importOpenApiDraft()">生成草稿</button>
                 </div>
               </div>
             </div>
 
-            <div class="fl-canvas-shell" id="flCanvasShell">
-              <div class="fl-canvas-vp" id="flCanvasVp">
-                <div class="fl-canvas-world" id="flCanvasWorld">
-                  <svg class="fl-edge-svg" id="flEdgeSvg"></svg>
-                  <div class="fl-node-layer" id="flNodeLayer"></div>
+            <!-- Setup / Teardown 钩子弹层 -->
+            <div class="popover-panel popover-plugins" id="hooksPopover" style="width:480px;max-width:92vw">
+              <div class="popover-head">
+                <div class="between">
+                  <b style="font-size:12.5px">生命周期钩子 (setup / teardown)</b>
+                  <button class="btn btn-sm" style="padding:2px 7px" onclick="closePopovers()">×</button>
+                </div>
+                <div class="muted" style="font-size:11px;margin-top:4px">setup 在主流程前执行；teardown 无论成功/失败/取消都会执行。</div>
+              </div>
+              <div class="popover-body" style="padding:10px 12px;display:flex;flex-direction:column;gap:10px">
+                <div class="help-box">
+                  <b>怎么用：</b>setup / teardown 都是「步骤数组」，每个元素和画布节点同格式：<code>{"id":"唯一ID","action":"插件步骤","label":"名称","params":{...}}</code>。<br/>
+                  · <b>setup</b>：主流程开始前按顺序执行（如登录拿 token），默认任一步失败即停止主流程。<br/>
+                  · <b>teardown</b>：无论主流程成功、失败、被取消都会执行（如删除测试数据、登出）；建议给清理步骤加 <code>"when": "created_id"</code> 或 <code>"skip_if_undefined": true</code>，避免变量未定义时发出字面量请求。
+                </div>
+                <div>
+                  <div class="between" style="margin-bottom:4px">
+                    <label style="font-size:11.5px;font-weight:600">setup (JSON 数组)</label>
+                    <button class="btn btn-sm" style="padding:2px 7px;font-size:10.5px" onclick="fillHookTemplate('setup')">插入示例</button>
+                  </div>
+                  <textarea id="hooksSetupInput" class="mono" rows="6" style="width:100%;font-size:11px;padding:6px;border:1px solid var(--line);border-radius:6px;resize:vertical"></textarea>
+                </div>
+                <div>
+                  <div class="between" style="margin-bottom:4px">
+                    <label style="font-size:11.5px;font-weight:600">teardown (JSON 数组)</label>
+                    <button class="btn btn-sm" style="padding:2px 7px;font-size:10.5px" onclick="fillHookTemplate('teardown')">插入示例</button>
+                  </div>
+                  <textarea id="hooksTeardownInput" class="mono" rows="6" style="width:100%;font-size:11px;padding:6px;border:1px solid var(--line);border-radius:6px;resize:vertical"></textarea>
+                </div>
+                <div class="between">
+                  <span id="hooksErr" style="font-size:11px;color:#b91c1c"></span>
+                  <div class="row">
+                    <button class="btn btn-sm" onclick="applyHooksFromModal(false)">仅应用</button>
+                    <button class="btn btn-sm btn-primary" onclick="applyHooksFromModal(true)">应用并保存</button>
+                  </div>
                 </div>
               </div>
-              <div class="fl-canvas-hint">拖节点移动 · 从右侧圆点拖到另一节点左侧圆点连线 · 点连线可删除 · 拖空白处平移</div>
-              <aside class="fl-inspector" id="flInspector" style="display:none"></aside>
+            </div>
+
+            <!-- 流程切换弹层 -->
+            <div class="popover-panel" id="flowPopover">
+              <div class="popover-head">
+                <div class="between" style="margin-bottom:8px">
+                  <b style="font-size:12.5px">项目流程列表</b>
+                  <button class="btn btn-sm" onclick="createNewFlow();closePopovers()">+ 新建</button>
+                </div>
+                <input type="text" id="flowSearch" placeholder="搜索流程、分类或标签..." style="width:100%" oninput="renderFlowList()" />
+                <div class="cat-filter-bar" id="flowCatBar"></div>
+              </div>
+              <div class="popover-body" id="flowList"></div>
+            </div>
+
+            <!-- 添加节点弹层（仅显示当前项目已启用插件） -->
+            <div class="popover-panel popover-plugins" id="pluginPopover">
+              <div class="popover-head">
+                <div class="between" style="margin-bottom:8px">
+                  <b style="font-size:12.5px">添加节点（仅已启用插件）</b>
+                  <button class="btn btn-sm" style="padding:2px 7px" onclick="switchView('plugins')">管理开关</button>
+                </div>
+                <input type="text" id="pluginSearch" placeholder="搜索步骤名称或 action..." style="width:100%" oninput="renderPalette()" />
+              </div>
+              <div class="popover-body" id="pluginPalette"></div>
             </div>
           </div>
 
-          <div id="flSubReport" style="display:none">
-            <div class="card" id="flReportCard">
-              <div class="empty">尚未运行流程，点击右上角「▶ 运行流程」或从下方历史记录选择</div>
-            </div>
-            <div class="card">
-              <div class="row" style="justify-content:space-between;margin-bottom:8px">
-                <strong style="font-size:13px">流程历史记录</strong>
-                <button class="btn btn-sm" onclick="loadFlowReports()">刷新</button>
+          <div class="flow-canvas-grid" id="flowCanvasGrid">
+            <div class="card canvas-stage" id="canvasStage">
+              <svg class="canvas-svg" id="canvasSvg"></svg>
+              <div id="canvasNodes"></div>
+              <div class="canvas-hint">拖动调整位置 · 右圆点拉线到左圆点连线 · 点击连线删除 · 点空白收起右侧栏</div>
+              <div class="run-hud" id="runHud" style="display:none">
+                <div class="run-hud-head">
+                  <div class="row" style="min-width:0">
+                    <span class="run-hud-dot" id="runHudDot"></span>
+                    <b id="runHudTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">运行进度</b>
+                    <span class="muted mono" id="runHudElapsed" style="font-size:10.5px"></span>
+                  </div>
+                  <div class="row" style="gap:5px;flex-shrink:0">
+                    <button class="preset-chip" id="btnFollowRun" title="开启后画布视角自动跟随当前执行节点" onclick="toggleFollowRun()">跟随: 关</button>
+                    <button class="preset-chip" id="btnHudCollapse" onclick="toggleRunHud()">收起</button>
+                    <button class="btn btn-sm btn-danger" id="hudStopBtn" style="display:none;padding:2px 7px" onclick="cancelActiveJob()">■</button>
+                  </div>
+                </div>
+                <div class="run-hud-body" id="runHudBody">
+                  <div class="gts-bar"><div class="gts-fill" id="runHudFill"></div></div>
+                  <div class="run-hud-meta mono" id="runHudMeta">等待运行...</div>
+                  <div class="run-hud-current" id="runHudCurrent"></div>
+                  <div class="run-hud-log" id="runHudLog"></div>
+                </div>
               </div>
-              <div id="flRepList"></div>
+            </div>
+
+            <div class="card inspector-pane" id="nodeInspector"></div>
+          </div>
+        </section>
+
+        <!-- 2. 插件中心（项目插件开关 + 点击卡片详情抽屉） -->
+        <section id="view-plugins" class="studio-view">
+          <div class="section-head">
+            <div>
+              <h2>插件中心</h2>
+              <p>为当前项目 <b id="pluginProjLabel"></b> 启停插件包；点击任意组件卡片查看用法、参数与示例</p>
+            </div>
+            <div class="pill-bar" id="pluginFilterBar">
+              <button class="pill-tab active" data-cat="all" onclick="setPluginFilter('all')">全部</button>
+              <button class="pill-tab" data-cat="steps" onclick="setPluginFilter('steps')">步骤</button>
+              <button class="pill-tab" data-cat="resources" onclick="setPluginFilter('resources')">资源</button>
+              <button class="pill-tab" data-cat="importers" onclick="setPluginFilter('importers')">导入器</button>
+              <button class="pill-tab" data-cat="listeners" onclick="setPluginFilter('listeners')">监听器</button>
             </div>
           </div>
+
+          <div class="pack-grid" id="pluginPackGrid"></div>
+
+          <div class="between" style="margin:14px 0 8px;flex-shrink:0">
+            <div style="font-size:12.5px;font-weight:600;color:var(--ink-2)">已注册组件（点击查看详情）</div>
+            <span class="muted" style="font-size:11.5px" id="pluginComponentCount"></span>
+          </div>
+          <div class="plugin-scroll">
+            <div class="plugin-grid" id="pluginGrid"></div>
+          </div>
+        </section>
+
+        <!-- 3. 接口库（按项目隔离，自动区分 OpenAPI / SCP 视图） -->
+        <section id="view-interfaces" class="studio-view">
+          <div class="section-head">
+            <div>
+              <h2>接口库</h2>
+              <p>当前项目 <b id="ifProjLabel"></b> 专属接口定义（自动识别 OpenAPI 与 SCP 配置集）</p>
+            </div>
+            <div class="row">
+              <select id="ifConfigSelect" onchange="loadSelectedInterface()"></select>
+              <input type="text" id="ifSearch" placeholder="搜索路径 / 方法 / 别名..." oninput="renderInterfaceTable()" style="width:220px" />
+              <label class="btn btn-sm" style="cursor:pointer">
+                上传定义
+                <input type="file" id="ifUploadInput" accept=".json,.yaml,.yml" style="display:none" onchange="uploadProjectInterface(this)" />
+              </label>
+            </div>
+          </div>
+          <div class="card table-wrap" style="flex:1">
+            <table class="data-table">
+              <thead id="ifTableHead"></thead>
+              <tbody id="ifTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. 运行报告（高对比度 PASS/FAIL 区分 + 状态筛选） -->
+        <section id="view-reports" class="studio-view">
+          <div class="section-head">
+            <div>
+              <h2>运行报告与复现包</h2>
+              <p>项目 <b id="repProjLabel"></b> 历史运行，左侧色条与标签一眼区分状态</p>
+            </div>
+            <div class="row">
+              <input type="text" id="reportSearch" placeholder="搜索流程名/运行ID..." oninput="setReportSearch(this.value)" style="width:160px;padding:4px 8px;font-size:11.5px" />
+              <select id="reportCatSelect" onchange="setReportCategory(this.value)" style="padding:4px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface)"><option value="all">全部分类</option></select>
+              <div class="pill-bar" id="reportFilterBar">
+                <button class="pill-tab active" data-rf="all" onclick="setReportFilter('all')">全部</button>
+                <button class="pill-tab" data-rf="pass" onclick="setReportFilter('pass')">PASS</button>
+                <button class="pill-tab" data-rf="fail" onclick="setReportFilter('fail')">FAIL / 异常</button>
+              </div>
+              <button class="btn btn-sm" onclick="loadReports()">刷新</button>
+            </div>
+          </div>
+          <div class="split-grid" style="grid-template-columns:300px minmax(0,1fr)">
+            <div class="card flow-sidebar" style="padding:12px;display:flex;flex-direction:column;gap:8px;overflow:hidden">
+              <div class="between">
+                <span style="font-size:12.5px;font-weight:600">历史运行</span>
+                <span class="muted mono" style="font-size:11px" id="reportCountLabel">0</span>
+              </div>
+              <div id="reportList" class="flow-list" style="overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
+            </div>
+            <div class="card card-pad" style="overflow-y:auto" id="reportDetail">
+              <div class="empty-state">选择左侧一条运行记录，或点击右上角「运行」生成报告</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 插件详情抽屉 -->
+  <div class="drawer-backdrop" id="pluginDrawerBackdrop" onclick="closePluginDrawer()"></div>
+  <aside class="detail-drawer" id="pluginDrawer">
+    <div class="drawer-head">
+      <div id="pluginDrawerTitle" style="font-size:14px;font-weight:700"></div>
+      <button class="btn btn-sm" style="padding:2px 8px" onclick="closePluginDrawer()">×</button>
+    </div>
+    <div class="drawer-body" id="pluginDrawerBody"></div>
+    <div class="drawer-foot" id="pluginDrawerFoot"></div>
+  </aside>
+
+  <!-- 环境编辑器弹窗 -->
+  <div class="modal-backdrop" id="envModalBackdrop" onclick="if(event.target===this)closeEnvModal()">
+    <div class="modal-card" style="width:680px;max-width:94vw">
+      <div class="modal-head">
+        <div>
+          <b style="font-size:14px">环境管理</b>
+          <span class="muted" style="font-size:11.5px;margin-left:8px" id="envModalSub"></span>
+        </div>
+        <button class="btn btn-sm" style="padding:2px 8px" onclick="closeEnvModal()">×</button>
+      </div>
+      <div class="modal-body" style="display:grid;grid-template-columns:180px minmax(0,1fr);gap:14px;min-height:360px">
+        <div style="display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--line);padding-right:12px">
+          <button class="btn btn-sm" onclick="startNewEnv()">+ 新建环境</button>
+          <div id="envModalList" style="display:flex;flex-direction:column;gap:4px;overflow-y:auto"></div>
+        </div>
+        <div id="envEditorPane" style="display:flex;flex-direction:column;gap:10px;min-width:0"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-sm btn-danger" id="btnEnvDelete" onclick="deleteCurrentEnv()" style="display:none">删除环境</button>
+        <div class="row">
+          <button class="btn btn-sm" onclick="closeEnvModal()">取消</button>
+          <button class="btn btn-sm btn-primary" onclick="saveEnvFromModal()">保存环境</button>
         </div>
       </div>
-    </section>
-  </main>
+    </div>
+  </div>
 
-  <datalist id="flParamList"></datalist>
+  <!-- 新建项目弹窗 -->
+  <div class="modal-backdrop" id="projModalBackdrop" onclick="if(event.target===this)closeProjectModal()">
+    <div class="modal-card" style="width:460px;max-width:92vw">
+      <div class="modal-head">
+        <b style="font-size:14px">新建项目</b>
+        <button class="btn btn-sm" style="padding:2px 8px" onclick="closeProjectModal()">×</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+        <div class="insp-field"><label>项目 ID（英文/数字/下划线）</label><input type="text" id="newProjId" class="mono" placeholder="如 my_service" /></div>
+        <div class="insp-field"><label>显示名称</label><input type="text" id="newProjName" placeholder="如 我的 API 服务" /></div>
+        <div class="insp-field"><label>说明（可选）</label><input type="text" id="newProjDesc" placeholder="项目测试目标简述" /></div>
+        <div class="insp-field">
+          <label>启用插件包</label>
+          <div id="newProjPacks" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+        </div>
+        <div id="newProjErr" style="font-size:11.5px;color:#b91c1c"></div>
+      </div>
+      <div class="modal-foot">
+        <span></span>
+        <div class="row">
+          <button class="btn btn-sm" onclick="closeProjectModal()">取消</button>
+          <button class="btn btn-sm btn-primary" onclick="submitNewProject()">创建项目</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JSON 表格查看器弹窗 -->
+  <div class="modal-backdrop" id="jsonViewerBackdrop" onclick="if(event.target===this)closeJsonViewer()">
+    <div class="modal-card" style="width:1080px;max-width:95vw;max-height:90vh">
+      <div class="modal-head">
+        <div class="row" style="min-width:0;gap:10px">
+          <b id="jvTitle" style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">JSON 数据表格</b>
+        </div>
+        <div class="row" style="flex-shrink:0">
+          <button type="button" class="btn btn-sm" id="jvOfflineBtn" style="display:none" onclick="downloadOfflineReportZip()">导出离线报告包</button>
+          <button type="button" class="btn btn-sm" id="jvCsvBtn" onclick="exportJvCsv()">导出 CSV</button>
+          <button type="button" class="btn btn-sm" id="jvModeBtn" onclick="setJvMode(JV.mode==='table'?'raw':'table')">原始 JSON</button>
+          <a class="btn btn-sm" id="jvDownloadLink" href="#" target="_blank" style="text-decoration:none">打开原文件 ↗</a>
+          <button type="button" class="btn btn-sm" style="padding:2px 8px" onclick="closeJsonViewer()">×</button>
+        </div>
+      </div>
+      <div class="modal-body" id="jvBody"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
-  <script src="/static/app.js?v=9"></script>
-  <script src="/static/flow_ui.js?v=9"></script>
+  <script src="/static/js/state.js?v=studio9"></script>
+  <script src="/static/js/shell_projects.js?v=studio9"></script>
+  <script src="/static/js/environments.js?v=studio9"></script>
+  <script src="/static/js/plugins.js?v=studio11"></script>
+  <script src="/static/js/flow_core.js?v=studio9"></script>
+  <script src="/static/js/hooks.js?v=studio9"></script>
+  <script src="/static/js/editor.js?v=studio9"></script>
+  <script src="/static/js/openapi.js?v=studio9"></script>
+  <script src="/static/js/progress.js?v=studio21"></script>
+  <script src="/static/js/json_viewer.js?v=studio23"></script>
+  <script src="/static/js/reports.js?v=studio16"></script>
+  <script src="/static/js/interfaces.js?v=studio9"></script>
+  <script src="/static/js/overview.js?v=studio23"></script>
+  <script src="/static/js/main.js?v=studio9"></script>
 </body>
 </html>

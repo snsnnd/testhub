@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
 通用轻量 MCP Server（Model Context Protocol, JSON-RPC 2.0 over stdio）
-借鉴 OpenTAP 的 AI-Composable 理念，零新增第三方依赖：
+零新增第三方依赖、零硬件/Mock 耦合：
 直接向 AI Agent 暴露内核能力：
   - list_plugins    发现所有已注册插件与 JSON Schema
-  - run_plan        执行通用测试计划（支持 Mock）
+  - validate_plan   静态预检测试计划（环路 / 重复 ID / 参数 / 插件存在性）
+  - run_plan        执行通用测试计划
   - list_runs       列出历史运行记录
   - inspect_run     读取指定运行的汇总、失败步骤与状态 Diff
-  - detect_importer 识别并预览接口导入结果
 """
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ..protocol import ROOT_DIR
+from .assertions import default_root_dir
 from .engine import GenericEngine
 from .registry import PluginRegistry, get_default_registry
-from .storage import LocalFileStorage
+from .storage import LocalFileStorage, _safe_child
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -30,14 +30,26 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "validate_plan",
+        "description": "在不连接外部资源的情况下预检测试计划（环路检测、ID 唯一性、插件与参数合法性）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "plan": {"type": "object", "description": "符合 GenericEngine 格式的测试计划对象"},
+            },
+            "required": ["plan"],
+        },
+    },
+    {
         "name": "run_plan",
         "description": "使用通用执行引擎运行一个测试计划，并自动生成复现包与离线 HTML 报告。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "plan": {"type": "object", "description": "符合 GenericEngine 格式的测试计划对象"},
-                "use_mock": {"type": "boolean", "description": "是否启用 Mock 资源", "default": True},
-                "mock_options": {"type": "object", "description": "可选 Mock 配置（如故障注入）"},
+                "project_id": {"type": "string", "description": "可选项目 ID（默认取 plan.project_id 或 default）", "default": ""},
+                "resources_config": {"type": "object", "description": "可选资源连接配置覆盖"},
+                "env": {"type": "string", "description": "可选环境配置名", "default": ""},
             },
             "required": ["plan"],
         },
@@ -71,28 +83,49 @@ TOOLS: list[dict[str, Any]] = [
 class TestHubMCPServer:
     def __init__(self, registry: PluginRegistry | None = None, root_dir: Path | None = None) -> None:
         self.registry = registry or get_default_registry()
-        self.storage = LocalFileStorage(root_dir or ROOT_DIR)
+        self.root_dir = Path(root_dir) if root_dir is not None else default_root_dir()
+        self.storage = LocalFileStorage(self.root_dir)
         self.engine = GenericEngine(self.registry)
+
+    def _make_listeners(self, project_id: str) -> list[Any]:
+        from ..plugins.reporters import HtmlReportListener, ReproBundleListener
+
+        return [
+            ReproBundleListener(storage=self.storage, project_id=project_id),
+            HtmlReportListener(storage=self.storage, project_id=project_id),
+        ]
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         args = arguments or {}
         if name == "list_plugins":
             return self.registry.describe_all()
 
+        if name == "validate_plan":
+            plan = args.get("plan")
+            if not isinstance(plan, dict):
+                raise ValueError("plan 必须为 JSON 对象")
+            return self.engine.validate_plan(plan)
+
         if name == "run_plan":
             plan = args.get("plan")
             if not isinstance(plan, dict):
                 raise ValueError("plan 必须为 JSON 对象")
-            listeners = [
-                self.registry.create_listener(lid)
-                for lid in ("repro_bundle", "html_report")
-                if lid in self.registry.describe_all()["listeners"]
-            ]
-            res = self.engine.run(
+            project_id = str(args.get("project_id") or plan.get("project_id") or "default")
+            plan = {**plan, "project_id": project_id}
+            listeners = self._make_listeners(project_id)
+
+            def _flow_loader(fid: str) -> dict[str, Any]:
+                from ..flow_store import load_flow
+
+                return load_flow(fid, project_id=project_id)
+
+            engine = GenericEngine(self.registry, flow_loader=_flow_loader)
+            res = engine.run(
                 plan,
+                resources_config=args.get("resources_config"),
                 listeners=listeners,
-                use_mock=bool(args.get("use_mock", True)),
-                mock_options=args.get("mock_options"),
+                env=str(args.get("env") or ""),
+                root_dir=self.root_dir,
                 command_line=f"mcp:run_plan({plan.get('id', 'custom')})",
             )
             return {
@@ -110,10 +143,8 @@ class TestHubMCPServer:
         if name == "inspect_run":
             run_id = str(args.get("run_id") or "")
             project_id = str(args.get("project_id") or "default")
-            runs_dir = self.storage._kind_dir("runs", project_id).resolve()
-            rdir = (runs_dir / run_id).resolve()
-            if rdir == runs_dir or not rdir.is_relative_to(runs_dir):
-                raise ValueError(f"非法 run_id: {run_id!r}")
+            runs_dir = self.storage._kind_dir("runs", project_id)
+            rdir = _safe_child(runs_dir, run_id)
             if not rdir.is_dir():
                 raise FileNotFoundError(f"找不到运行记录: {run_id}")
 
@@ -145,7 +176,7 @@ class TestHubMCPServer:
         msg_id = msg.get("id")
         params = msg.get("params") or {}
 
-        if method == "notifications/initialized":
+        if isinstance(method, str) and method.startswith("notifications/"):
             return None
 
         try:
@@ -153,7 +184,7 @@ class TestHubMCPServer:
                 result: Any = {
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "scptest-mcp", "version": "0.1.0"},
+                    "serverInfo": {"name": "scptest-mcp", "version": "0.2.0"},
                 }
             elif method == "tools/list":
                 result = {"tools": TOOLS}
@@ -193,7 +224,23 @@ class TestHubMCPServer:
                 continue
             try:
                 msg = json.loads(line)
-            except Exception:
+            except Exception as exc:
+                err_resp = {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": f"Parse error: {exc}"},
+                }
+                sys.stdout.write(json.dumps(err_resp, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
+                continue
+            if not isinstance(msg, dict):
+                err_resp = {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request"},
+                }
+                sys.stdout.write(json.dumps(err_resp, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
                 continue
             resp = self.handle_message(msg)
             if resp is not None:

@@ -25,6 +25,8 @@ def compute_content_hash(data: Any) -> str:
 
 
 def _safe_child(base: Path, name: str) -> Path:
+    if not isinstance(name, str) or not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
+        raise ValueError(f"非法路径标识: {name!r}")
     base_res = base.resolve()
     target = (base / name).resolve()
     if target == base_res or not target.is_relative_to(base_res):
@@ -70,9 +72,6 @@ class LocalFileStorage(StorageBackend):
         self.root_dir = Path(root_dir)
 
     def _kind_dir(self, kind: str, project_id: str = "default") -> Path:
-        # 单机 default 项目直接映射到根目录已有目录，保持 100% 向后兼容
-        if project_id == "default":
-            return _safe_child(self.root_dir, kind)
         proj_dir = _safe_child(self.root_dir / "projects", project_id)
         return _safe_child(proj_dir, kind)
 

@@ -8,6 +8,11 @@ __pycache__/
 # Local runtime artifacts & raw captures
 runs/
 captures/
+projects/*/runs/
+projects/*/environments/*.local.yaml
+projects/*/environments/*.local.json
+environments/*.local.yaml
+environments/*.local.json
 *.log
 *.etl
 *.pcapng

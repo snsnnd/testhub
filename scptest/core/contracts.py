@@ -3,7 +3,7 @@
 通用自动化测试微内核契约（融合 Robot Framework 关键字分层 与 OpenTAP 插件模型）
 
 四大标准插件接口：
-  1. ResourcePlugin  — 被测资源/仪表/服务连接（支持 snapshot / teardown / mock）
+  1. ResourcePlugin  — 被测资源/仪表/服务连接（支持 snapshot / teardown / reset_on_timeout）
   2. StepPlugin      — 原子步骤/关键字（带 params_schema，供 CLI / Web UI / MCP 共享）
   3. ImporterPlugin  — 接口/能力描述导入器（如 SCP XML/ZIP、OpenAPI、Excel/JSON）
   4. ResultListener  — 生命周期事件监听器（复现包归档、DB、Allure、Webhook 等）
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass
@@ -76,6 +76,7 @@ class StepResult:
     measurements: list[Metric] = field(default_factory=list)
     attachments: list[Attachment] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+    sub_steps: list[dict[str, Any]] = field(default_factory=list)
 
     def to_record(
         self,
@@ -116,6 +117,7 @@ class ResourcePlugin(ABC):
     display_name: str = ""
     description: str = ""
     config_schema: dict[str, Any] = {}
+    exclusive: bool = False  # True 表示单连接/有状态资源，引擎在并行分支中自动串行化访问
 
     @abstractmethod
     def connect(self, config: dict[str, Any]) -> None:
@@ -133,12 +135,20 @@ class ResourcePlugin(ABC):
         """抓取运行前后状态快照，用于自动 Diff（默认空）。"""
         return {}
 
+    def restore(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+        """按快照尽力回滚被测资源状态（默认不支持，子类可按需覆写）。"""
+        return {"restored": 0, "failed": [], "unsupported": True}
+
     def health_check(self) -> bool:
         return True
 
     def drain_logs(self) -> list[str]:
         """拉取运行期间主动上报的日志（若有）。"""
         return []
+
+    def reset_on_timeout(self) -> None:
+        """步骤超时后的安全清理/断开钩子，防止后续步骤复用已错乱的连接。"""
+        pass
 
 
 class StepPlugin(ABC):
@@ -206,6 +216,16 @@ class ResultListener(ABC):
     def on_run_start(self, run_id: str, manifest: dict[str, Any], plan_snapshot: dict[str, Any]) -> None:
         pass
 
+    def on_step_start(
+        self,
+        run_id: str,
+        node_id: str,
+        action: str,
+        label: str,
+        branch: str = "",
+    ) -> None:
+        pass
+
     def on_step_end(self, run_id: str, record: dict[str, Any]) -> None:
         pass
 
@@ -228,6 +248,3 @@ class ResultListener(ABC):
     ) -> dict[str, Any] | None:
         """返回可选的产物元信息（如 repro_dir / report_html）。"""
         return None
-
-
-MockFactory = Callable[[dict[str, Any]], ResourcePlugin]

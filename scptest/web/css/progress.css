@@ -1,0 +1,189 @@
+/* ---------- Global task strip (visible across all views) ---------- */
+.global-task-strip {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f7f8fb 100%);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.04);
+  z-index: 20;
+}
+.global-task-strip.running { border-bottom-color: #bfdbfe; }
+.global-task-strip.pass { border-bottom-color: #a7f3d0; }
+.global-task-strip.fail { border-bottom-color: #fecaca; }
+.gts-dot {
+  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #71717a;
+}
+.gts-dot.running {
+  background: #2563eb;
+  box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.5);
+  animation: gtsPulse 1.4s ease-out infinite;
+}
+.gts-dot.pass { background: #059669; }
+.gts-dot.fail { background: #dc2626; }
+.gts-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gts-label { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gts-meta { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gts-bar {
+  position: relative; height: 5px; border-radius: 999px; background: rgba(24, 24, 27, 0.08); overflow: hidden;
+}
+.gts-fill {
+  height: 100%; width: 0%; border-radius: 999px; background: #2563eb;
+  transition: width 0.35s ease, background 0.2s ease;
+}
+.gts-fill.running { background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.gts-fill.pass { background: linear-gradient(90deg, #059669, #34d399); }
+.gts-fill.fail { background: linear-gradient(90deg, #dc2626, #fb7185); }
+.gts-fill.skip { background: #71717a; }
+.gts-fill.indeterminate {
+  width: 35% !important;
+  animation: gtsIndeterminate 1.25s ease-in-out infinite;
+}
+@keyframes gtsIndeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(320%); }
+}
+@keyframes gtsPulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(37, 99, 235, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+
+/* ---------- Floating run HUD (fixed to viewport & draggable) ---------- */
+.run-hud {
+  position: fixed; right: 20px; bottom: 20px; z-index: 45;
+  width: 380px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid #2563eb;
+  border-radius: 13px;
+  box-shadow: 0 12px 32px rgba(24, 24, 27, 0.18), 0 2px 8px rgba(24, 24, 27, 0.08);
+  overflow: hidden;
+}
+.run-hud.pass { border-top-color: #059669; }
+.run-hud.fail { border-top-color: #dc2626; }
+.run-hud.collapsed .run-hud-body { display: none; }
+.run-hud-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; cursor: grab; user-select: none;
+}
+.run-hud-head:active { cursor: grabbing; }
+.run-hud-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #2563eb; flex-shrink: 0;
+  animation: gtsPulse 1.4s ease-out infinite;
+}
+.run-hud-dot.pass { background: #059669; animation: none; }
+.run-hud-dot.fail { background: #dc2626; animation: none; }
+.run-hud-body {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 0 10px 9px;
+  max-height: 250px;
+}
+.run-hud-meta { font-size: 10.5px; color: var(--muted); }
+.run-hud-current {
+  font-size: 11.5px; color: var(--ink); min-height: 20px;
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 5px 7px; border-radius: 8px;
+  background: rgba(37, 99, 235, 0.06);
+}
+.run-hud.pass .run-hud-current { background: rgba(5, 150, 105, 0.08); }
+.run-hud.fail .run-hud-current { background: rgba(220, 38, 38, 0.08); }
+.hud-spinner {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.25); border-top-color: #2563eb;
+  animation: hudSpin 0.75s linear infinite; flex-shrink: 0;
+}
+@keyframes hudSpin { to { transform: rotate(360deg); } }
+.run-hud-log {
+  overflow-y: auto; max-height: 150px; min-height: 24px;
+  display: flex; flex-direction: column; gap: 2px;
+  border-top: 1px dashed var(--line); padding-top: 5px;
+}
+.hud-log-item {
+  display: grid; grid-template-columns: 14px 30px minmax(0, 1fr) auto;
+  align-items: center; gap: 4px;
+  padding: 3px 5px; border-radius: 6px; cursor: pointer;
+  font-size: 11px; border-left: 2px solid transparent;
+}
+.hud-log-item:hover { background: var(--surface-hover); }
+.hud-log-item.pass { border-left-color: #059669; }
+.hud-log-item.fail { border-left-color: #dc2626; background: #fff5f5; }
+.hud-log-item.skip { border-left-color: #a1a1aa; color: var(--muted); }
+.hud-log-ico { font-weight: 700; text-align: center; font-size: 11px; }
+.hud-log-item.pass .hud-log-ico { color: #059669; }
+.hud-log-item.fail .hud-log-ico { color: #dc2626; }
+.hud-log-item.skip .hud-log-ico { color: #71717a; }
+.hud-log-no { color: var(--muted-2); font-size: 10px; }
+.hud-log-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-log-branch { font-size: 9.5px; color: var(--info-ink); margin-left: 4px; }
+.hud-log-ms { color: var(--muted); font-size: 10px; }
+.hud-log-err {
+  grid-column: 2 / -1; color: #b91c1c; font-size: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hud-log-val {
+  grid-column: 2 / -1; color: #047857; font-size: 10px;
+  background: rgba(5, 150, 105, 0.06); border-radius: 4px; padding: 1px 5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono);
+}
+
+/* ---------- Live node states on canvas ---------- */
+.node-card.live-running {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18), 0 0 24px rgba(37, 99, 235, 0.28) !important;
+  z-index: 4;
+}
+.node-card.live-running::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 17px;
+  border: 2px solid rgba(37, 99, 235, 0.45);
+  animation: nodePulse 1.25s ease-out infinite; pointer-events: none;
+}
+@keyframes nodePulse {
+  0% { opacity: 0.9; transform: scale(0.98); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+.node-card.live-passed {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.14), 0 4px 14px rgba(5, 150, 105, 0.12) !important;
+}
+.node-card.live-failed {
+  border-color: #dc2626 !important;
+  background: #fffafa;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18), 0 6px 18px rgba(220, 38, 38, 0.16) !important;
+  animation: nodeShake 0.32s ease 1;
+}
+@keyframes nodeShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+.node-card.live-skipped {
+  border-color: #a1a1aa !important;
+  background: repeating-linear-gradient(135deg, #fafafa, #fafafa 6px, #f4f4f5 6px, #f4f4f5 12px);
+  opacity: 0.82;
+}
+.node-status-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 9.5px; font-weight: 600; padding: 1px 5px; border-radius: 999px;
+  white-space: nowrap;
+}
+.node-status-pill.running { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.node-status-pill.pass { background: var(--pass-bg); color: var(--pass-ink); border: 1px solid var(--pass-bd); }
+.node-status-pill.fail { background: var(--fail-bg); color: var(--fail-ink); border: 1px solid var(--fail-bd); }
+.node-status-pill.skip { background: #f4f4f5; color: #71717a; border: 1px solid #d4d4d8; }
+
+/* ---------- Live edge states ---------- */
+.edge-path.edge-active {
+  stroke: #2563eb; stroke-width: 2.8;
+  stroke-dasharray: 7 5;
+  animation: edgeFlow 0.7s linear infinite;
+  filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.45));
+}
+@keyframes edgeFlow { to { stroke-dashoffset: -24; } }
+.edge-path.edge-pass { stroke: #059669; stroke-width: 2.4; opacity: 0.9; }
+.edge-path.edge-fail { stroke: #dc2626; stroke-width: 2.6; opacity: 0.95; }
+.edge-path.edge-skip { stroke: #a1a1aa; stroke-width: 2; stroke-dasharray: 4 4; opacity: 0.7; }
+.edge-path.edge-active:hover, .edge-path.edge-pass:hover, .edge-path.edge-fail:hover { stroke-width: 3.2; }
