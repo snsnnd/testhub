@@ -23,11 +23,9 @@ function updateRunTimer() {
 
 function setJobUi(running, labelText = '') {
   const runBtn = document.getElementById('btnRunFlow');
-  const stepBtn = document.getElementById('btnStepFlow');
   const stopBtn = document.getElementById('btnStopFlow');
   const badge = document.getElementById('jobStatusBadge');
   if (runBtn) runBtn.disabled = running;
-  if (stepBtn) stepBtn.disabled = running;
   if (stopBtn) stopBtn.style.display = running ? 'inline-flex' : 'none';
   if (badge) {
     badge.style.display = labelText ? 'inline-flex' : 'none';
@@ -342,17 +340,8 @@ async function handleJobDone(d, mon) {
   if (ST.curFlow && ST.curFlow.id === mon.planId) renderCanvas();
   renderRunProgressUi();
   const stText = String(d.status || 'done').toUpperCase();
-  toast(`${mon.mode === 'step' ? '单步执行完成' : '运行完成'}: ${stText}`);
+  toast(`运行完成: ${stText}`);
   try { loadReports(); } catch (e) {}
-  if (mon.mode === 'step' && mon.stepNodeId && ST.curFlow && ST.curFlow.id === mon.planId) {
-    const nextEdge = (ST.curFlow.edges || []).find(e => e.from === mon.stepNodeId);
-    if (nextEdge?.to) {
-      ST.selNodeId = nextEdge.to;
-      renderCanvas();
-      renderInspector();
-      focusRunNode(nextEdge.to, true);
-    }
-  }
   if (mon.autoReport && d.run_id) {
     try {
       await openReport(d.run_id);
@@ -512,54 +501,6 @@ async function runCurrentFlow() {
   } catch (e) {
     setJobUi(false, '');
     toast('启动失败: ' + e.message);
-  }
-}
-
-async function runSingleStep() {
-  if (!ST.curFlow) { toast('请先选择流程'); return; }
-  if (!ST.projectId) { toast('请先选择项目'); return; }
-  if (ST.jobMonitor && !ST.jobMonitor.finished) { toast('已有任务正在执行'); return; }
-  const nodes = ST.curFlow.nodes || [];
-  if (!nodes.length) { toast('当前流程无节点'); return; }
-  const target = nodes.find(n => n.id === ST.selNodeId) || nodes[0];
-  ST.selNodeId = target.id;
-  ST.runMode = 'step';
-  ST.followRun = true;
-  renderCanvas();
-  renderInspector();
-  focusRunNode(target.id, true);
-  const rawNodeStr = JSON.stringify(target.params || {});
-  if (/\{\{.+?\}\}/.test(rawNodeStr)) {
-    toast(`提示：节点「${target.label || target.id}」引用了前置变量，单独执行可能因缺少上下文失败`, 4200);
-  }
-  const env = (document.getElementById('ctxEnv')?.value || '').trim();
-  ST.curEnv = env;
-  const singlePlan = {
-    ...ST.curFlow,
-    id: `${ST.curFlow.id}__step__${target.id}`,
-    name: `${ST.curFlow.name || ST.curFlow.id} [单步: ${target.label || target.id}]`,
-    nodes: [target],
-    edges: [],
-    setup: [],
-    teardown: [],
-  };
-  try {
-    const job = await api('/api/jobs', {
-      method: 'POST', headers: jsonHeaders(),
-      body: JSON.stringify({ plan: singlePlan, project_id: ST.projectId, env }),
-    });
-    if (ST.view !== 'flow') switchView('flow');
-    watchJob(job.job_id, {
-      projectId: ST.projectId,
-      planId: ST.curFlow.id,
-      planName: singlePlan.name,
-      mode: 'step',
-      stepNodeId: target.id,
-      autoReport: false,
-    });
-  } catch (e) {
-    setJobUi(false, '');
-    toast('单步执行失败: ' + e.message);
   }
 }
 

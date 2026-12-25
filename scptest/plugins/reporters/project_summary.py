@@ -12,6 +12,7 @@ import datetime as _dt
 import html
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -200,6 +201,7 @@ def _aggregate_project_data(
             "id": fid,
             "name": fname,
             "category": cat,
+            "tags": [str(t) for t in (fl.get("tags") or [])],
             "destructive": destructive,
             "status": st,
             "trend_lbl": trend_lbl,
@@ -375,6 +377,41 @@ def build_project_summary_html(
             f"<td class='num muted'>{u}</td>"
             f"<td style='min-width:160px'><div class='bar'><span class='seg pass' style='width:{pw:.1f}%'></span><span class='seg fail' style='width:{fw:.1f}%'></span></div></td></tr>"
         )
+
+    bug_map: dict[str, list[dict[str, Any]]] = {}
+    bug_re = re.compile(r"^(?:BUG|UI)-\d+$", re.I)
+    for rec in rows:
+        for tag in rec.get("tags") or []:
+            if bug_re.match(tag):
+                bug_map.setdefault(tag.upper(), []).append(rec)
+    bug_rows_html = []
+    for bid in sorted(bug_map.keys(), key=lambda x: (0 if x.startswith("BUG-") else 1, int(x.split("-")[1]))):
+        for rec in bug_map[bid]:
+            lat = rec["latest"]
+            if rec["destructive"] and rec["status"] == "none":
+                st_b = "<span class='badge warn'>隔离跳过</span>"
+            elif rec["status"] == "fail":
+                st_b = "<span class='badge fail'>已复现 (FAIL)</span>"
+            elif rec["status"] == "warn":
+                st_b = "<span class='badge warn'>异常</span>"
+            elif rec["status"] == "pass":
+                st_b = "<span class='badge pass'>流程通过 (PASS)</span>"
+            else:
+                st_b = "<span class='badge none'>待执行</span>"
+            rpt_l = f"<a href='{html.escape(_rpt_href(lat['run_id']))}' target='_blank'>详细报告 ↗</a>" if lat else "—"
+            bug_rows_html.append(
+                f"<tr><td><b>{html.escape(bid)}</b></td>"
+                f"<td>{html.escape(rec['name'])}{' <span class=\"tag danger\">破坏性</span>' if rec['destructive'] else ''}</td>"
+                f"<td>{html.escape(rec['category'])}</td>"
+                f"<td>{st_b}</td>"
+                f"<td>{rpt_l}</td></tr>"
+            )
+    bug_section_html = (
+        f"<section class='card'><h2>缺陷自动追踪对照（基于流程标签，共 {len(bug_map)} 个缺陷编号）</h2>"
+        f"<table><thead><tr><th style='width:90px'>缺陷编号</th><th>对应流程</th><th style='width:110px'>分类</th><th style='width:140px'>最新状态</th><th style='width:90px'>证据</th></tr></thead>"
+        f"<tbody>{''.join(bug_rows_html)}</tbody></table></section>"
+        if bug_rows_html else ""
+    )
 
     failed_recs = [r for r in rows if r["status"] in ("fail", "warn")]
     failed_recs.sort(key=lambda r: (0 if r["trend_cls"] == "regressed" else 1, r["category"], r["id"]))
@@ -586,6 +623,8 @@ def build_project_summary_html(
         <tbody>{''.join(cat_rows_html)}</tbody>
       </table>
     </section>
+
+    {bug_section_html}
 
     {f"<section class='card'><h2>失败与回归明细（{len(failed_recs)} 项）</h2>{''.join(failed_detail_html)}</section>" if failed_recs else ''}
 
