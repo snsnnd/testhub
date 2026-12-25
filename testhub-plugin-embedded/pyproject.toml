@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "testhub-plugin-embedded"
+version = "0.1.0"
+description = "Embedded minimal agent & C++ 4-layer Device Gateway plugin for TestHub (scptest)"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.entry-points."scptest.plugins"]
+embedded = "testhub_plugin_embedded:register"
+
+[tool.setuptools.packages.find]
+where = ["src"]
