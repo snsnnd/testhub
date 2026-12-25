@@ -527,41 +527,6 @@ class KernelRegressionTests(unittest.TestCase):
         self.assertTrue(any(ev.get("phase") == "end" and ev.get("node_id") == "s1" for ev in step_evs))
         self.assertEqual(events[-1][0], "done")
 
-    def test_scp_set_param_expect_reject_uses_readback(self) -> None:
-        from scptest.core import RunContext
-        from scptest.plugins.scp.steps import ScpSetParamStep
-
-        class _FakeScpClient:
-            def __init__(self, accepts_dirty: bool) -> None:
-                self.accepts_dirty = accepts_dirty
-                self.async_logs: list[str] = []
-                self.value = "NR"
-                self.calls = 0
-
-            def get_attr(self, comp, attr):
-                self.calls += 1
-                return {"ok": True, "value": self.value, "duration_ms": 0.1}
-
-            def set_attr(self, comp, attr, val):
-                if self.accepts_dirty:
-                    self.value = val
-                # 真机非法值也可能返回 ACK=0（ok=True）
-                return {"ok": True, "value": val, "duration_ms": 0.1, "ver": 0, "seq": 0}
-
-        class _FakeRes:
-            def __init__(self, client):
-                self.client = client
-                self.orig_params = {}
-
-        ctx_rej = RunContext(run_id="t_rej_ok", resources={"default": _FakeRes(_FakeScpClient(False))})
-        r_ok = ScpSetParamStep().execute(ctx_rej, {"target": "s1.读码超时时间_ms", "value": "-100", "expect_reject": True})
-        self.assertTrue(r_ok.passed, r_ok.error)
-
-        ctx_acc = RunContext(run_id="t_rej_bad", resources={"default": _FakeRes(_FakeScpClient(True))})
-        r_bad = ScpSetParamStep().execute(ctx_acc, {"target": "s1.读码超时时间_ms", "value": "-100", "expect_reject": True})
-        self.assertFalse(r_bad.passed)
-        self.assertIn("脏值被设备接受", r_bad.error)
-
     def test_timeout_blocks_orphan_mutation_and_retry_overlap(self) -> None:
         import threading
 
@@ -1845,9 +1810,13 @@ class KernelRegressionTests(unittest.TestCase):
             self.assertEqual(len(list_envs(root, "web_app")), 1)
 
             # 插件启用注释 & plan_used_packs & 缺失变量扫描
-            meta = annotate_plugins_meta(self.reg.describe_all(), enabled_plugins=load_project(root, "web_app")["enabled_plugins"])
-            scp_pack = next(x for x in meta["packs"] if x["id"] == "scp")
-            self.assertFalse(scp_pack["enabled"])
+            meta = annotate_plugins_meta(
+                {"steps": [{"action": "http.request"}, {"action": "desktop.screenshot"}]},
+                enabled_plugins=load_project(root, "web_app")["enabled_plugins"],
+            )
+            http_pack = next(x for x in meta["packs"] if x["id"] == "http")
+            self.assertTrue(http_pack["enabled"])
+            self.assertNotIn("scp", [x["id"] for x in meta["packs"]])
             plan = {
                 "resources": {"default": {"type": "http"}},
                 "steps": [
@@ -1865,34 +1834,6 @@ class KernelRegressionTests(unittest.TestCase):
             self.assertEqual(plan_used_packs(desktop_plan), ["desktop"])
             desktop_pack = next(x for x in meta["packs"] if x["id"] == "desktop")
             self.assertFalse(desktop_pack["enabled"])
-
-    def test_scp_parse_inspector_and_slot_info_real_frames(self) -> None:
-        from scptest.plugins.scp.protocol import parse_inspector_body, parse_slot_info_body
-
-        # 真机 MS1020 (.200) 实测抓包 0x008A body (32B)
-        body_8a = bytes.fromhex(
-            "20000000010000000500120001050000"
-            "cdbccff1bcecb2e2c6f72d34002d3436"
-        )
-        self.assertEqual(parse_inspector_body(body_8a), "图像检测器-4")
-        # 兼容纯文本回退
-        self.assertEqual(parse_inspector_body("图像检测器-4\x00".encode("gb18030")), "图像检测器-4")
-
-        # 真机 MS1020 (.200) 实测抓包 0x008D body (116B, 4 条 TLV 记录)
-        body_8d = bytes.fromhex(
-            "20000000010066000500120001050000"
-            "cdbccff1bcecb2e2c6f72d34002d3436"
-            "18000000020000000200000001006700"
-            "ceb4c3e8caf600e82000000005000100"
-            "030006000300d200bcecb2e2bde1b9fb"
-            "b7a2cbcdb2db00b41c00000006000100"
-            "d3c3bba7d7d4bcbacdbccff1bdd3cad5"
-            "b2db00d4"
-        )
-        parsed = parse_slot_info_body(body_8d)
-        self.assertEqual(parsed["slots"], ["检测结果发送槽", "用户自己图像接收槽"])
-        self.assertEqual(parsed["summary"], "图像检测器-4: 检测结果发送槽; 用户自己图像接收槽")
-        self.assertEqual(len(parsed["records"]), 4)
 
     def test_diff_check_track_and_ignore_keys(self) -> None:
         from types import SimpleNamespace
@@ -2218,51 +2159,6 @@ class KernelRegressionTests(unittest.TestCase):
             })
         self.assertTrue(res_wait2.passed)
         self.assertEqual(res_wait2.metrics["polls"], 6)
-
-    def test_scp_frame_codec_rejects_declared_length_mismatch(self) -> None:
-        from scptest.plugins.scp.frame_codec import decode_frame_hex
-
-        good = decode_frame_hex("0c0000000400010001000000")
-        self.assertTrue(good["valid"])
-        self.assertEqual(good["errors"], [])
-        too_short = decode_frame_hex("0d0000000400010001000000")
-        self.assertFalse(too_short["valid"])
-        self.assertTrue(any("不一致" in err for err in too_short["errors"]))
-        trailing = decode_frame_hex("0c0000000400010001000000ff")
-        self.assertFalse(trailing["valid"])
-        self.assertTrue(any("不一致" in err for err in trailing["errors"]))
-        invalid = decode_frame_hex("000000000400010001000000")
-        self.assertFalse(invalid["valid"])
-        self.assertTrue(any("至少为 12" in err for err in invalid["errors"]))
-
-    def test_scp_request_discards_mismatched_sequence_but_accepts_device_zero(self) -> None:
-        from scptest.plugins.scp.protocol import MSG_GET_ATTR_RESP, SCPClient, pack_frame
-
-        class _FragmentedSocket:
-            def __init__(self, data: bytes) -> None:
-                self.data = bytearray(data)
-                self.sent = b""
-
-            def sendall(self, data: bytes) -> None:
-                self.sent += data
-
-            def recv(self, size: int) -> bytes:
-                if not self.data:
-                    return b""
-                n = min(size, 3, len(self.data))
-                out = bytes(self.data[:n])
-                del self.data[:n]
-                return out
-
-        stale = pack_frame(MSG_GET_ATTR_RESP, b"stale", ver=1, seq=0xDEADBEEF)
-        good = pack_frame(MSG_GET_ATTR_RESP, b"good", ver=1, seq=0)
-        client = SCPClient("127.0.0.1")
-        sock = _FragmentedSocket(stale + good)
-        client._sock = sock  # type: ignore[assignment]
-        result = client._request(0x0004, MSG_GET_ATTR_RESP, b"x")
-        self.assertEqual(result["body"], b"good")
-        self.assertEqual(result["mismatched_response_count"], 1)
-        self.assertEqual(result["discarded_responses"][0]["seq"], 0xDEADBEEF)
 
     def test_modbus_standard_fc04_fc06_fc16_codec(self) -> None:
         from scptest.plugins.net import decode_modbus_response, encode_modbus_request

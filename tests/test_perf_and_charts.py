@@ -123,14 +123,21 @@ class TestPerfAndCharts(unittest.TestCase):
             self.assertIn("<svg", html_text)
             self.assertTrue((Path(out["report_html"]).parent / "charts.json").is_file())
 
-    def test_scp_32_flow_validates_cleanly(self) -> None:
+    def test_generic_perf_flow_validates_cleanly(self) -> None:
         reg = PluginRegistry()
         reg.discover_package("scptest.plugins")
-        flow_path = Path(r"D:\vision_work\测试\scptest\projects\scp_reader\flows\scp_32_perf_benchmark.yaml")
-        plan = yaml.safe_load(flow_path.read_text(encoding="utf-8"))
+        plan = {
+            "id": "demo_perf_flow",
+            "name": "通用性能测试示例",
+            "steps": [
+                {"id": "m1", "action": "perf.host_monitor_start", "label": "开始宿主机监控", "params": {"interval_s": 0.5}},
+                {"id": "w1", "action": "control.wait", "label": "等待采样", "params": {"seconds": 0.2}},
+                {"id": "m2", "action": "perf.host_monitor_stop", "label": "结束宿主机监控", "params": {}},
+            ],
+        }
         res = GenericEngine(reg).validate_plan(plan)
         errors = res.get("errors", []) if isinstance(res, dict) else list(res)
-        self.assertEqual(errors, [], f"scp_32 校验失败: {errors}")
+        self.assertEqual(errors, [], f"perf flow 校验失败: {errors}")
 
 
 if __name__ == "__main__":

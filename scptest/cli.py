@@ -21,8 +21,15 @@ import yaml
 
 from . import flow_store
 from .core import GenericEngine, default_root_dir, get_default_registry
-from .plugins.scp import if_config, if_runner, interfaces
-from .plugins.scp.protocol import SCPClient
+
+
+def _load_scp_attr(submodule: str, attr: str = ""):
+    import importlib
+    try:
+        mod = importlib.import_module(f"testhub_plugin_scp.{submodule}")
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("未安装 SCP 插件包 (testhub-plugin-scp)，请先执行 pip install -e ../testhub-plugin-scp") from exc
+    return getattr(mod, attr) if attr else mod
 
 ROOT_DIR = default_root_dir()
 RUNS_DIR = ROOT_DIR / "runs"
@@ -211,12 +218,14 @@ def main() -> None:
             sys.exit(0)
 
         if args.cmd == "probe":
+            SCPClient = _load_scp_attr("protocol", "SCPClient")
             with SCPClient(args.ip, args.port, timeout=4.0, source_ip=args.source_ip) as c:
                 ident = c.read_identity()
             _emit({"command_name": "probe", "exit_code": 0, "online": True, **ident}, as_json)
             sys.exit(0)
 
         if args.cmd == "image":
+            SCPClient = _load_scp_attr("protocol", "SCPClient")
             with SCPClient(args.ip, args.port, timeout=5.0, source_ip=args.source_ip) as c:
                 res = c.capture_image(args.inspector, save_path=Path(args.out))
             code = 0 if res.get("ok") else 1
@@ -271,6 +280,8 @@ def main() -> None:
             sys.exit(code)
 
         if args.cmd == "if":
+            if_config = _load_scp_attr("if_config")
+            if_runner = _load_scp_attr("if_runner")
             if args.ifs_action == "import":
                 fp = Path(args.file)
                 cfg = if_config.import_to_config(fp.name, fp.read_bytes(), config_name=args.name)
@@ -310,6 +321,7 @@ def main() -> None:
             sys.exit(code)
 
         if args.cmd == "interface":
+            interfaces = _load_scp_attr("interfaces")
             if args.if_action == "list":
                 _emit({"command_name": "interface list", "exit_code": 0, "interfaces": interfaces.list_interfaces()}, as_json)
             elif args.if_action == "import":

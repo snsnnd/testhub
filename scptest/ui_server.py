@@ -43,8 +43,6 @@ from .core import (
 )
 from .core.storage import _safe_child
 from .plugins.reporters import HtmlReportListener, ReproBundleListener
-from .plugins.scp import frame_codec, if_config, if_runner
-from .plugins.scp.protocol import SCPClient
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -695,10 +693,14 @@ def api_flow_run(req: RunFlowReq):
         raise HTTPException(500, str(e))
 
 
-# ---- 7. SCP 抓图辅助（仅硬件项目使用） ----
+# ---- 7. 可选硬件插件抓图辅助（需安装 testhub-plugin-scp） ----
 @app.get("/api/device/image")
 def api_device_image(ip: str, port: int = 18066, source_ip: str = "", inspector: str = "图像检测器-4"):
     import tempfile
+    try:
+        from testhub_plugin_scp.protocol import SCPClient
+    except ModuleNotFoundError:
+        raise HTTPException(501, "未安装 SCP 插件包 (testhub-plugin-scp)")
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
         tmp_path = Path(tf.name)
     try:

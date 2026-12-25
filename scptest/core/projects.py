@@ -407,21 +407,32 @@ def pack_for_listener(listener_id: str) -> str:
 
 def annotate_plugins_meta(desc: dict[str, Any], enabled_plugins: list[str] | None = None) -> dict[str, Any]:
     en = set(normalize_enabled_plugins(enabled_plugins))
+    raw_steps = desc.get("steps") or []
+    raw_resources = desc.get("resources") or []
+    raw_importers = desc.get("importers") or []
+    active_packs = set()
+    for s in raw_steps:
+        active_packs.add(pack_for_action(s.get("action", "")))
+    for r in raw_resources:
+        active_packs.add(pack_for_resource(r.get("resource_type", "")))
+    for im in raw_importers:
+        active_packs.add(pack_for_importer(im.get("importer_id", "")))
     packs = [
         {**p, "enabled": p["id"] in en}
         for p in PLUGIN_PACKS
+        if p.get("locked") or p["id"] in active_packs
     ]
     steps = [
         {**s, "pack_id": pack_for_action(s.get("action", "")), "enabled": pack_for_action(s.get("action", "")) in en}
-        for s in (desc.get("steps") or [])
+        for s in raw_steps
     ]
     resources = [
         {**r, "pack_id": pack_for_resource(r.get("resource_type", "")), "enabled": pack_for_resource(r.get("resource_type", "")) in en}
-        for r in (desc.get("resources") or [])
+        for r in raw_resources
     ]
     importers = [
         {**im, "pack_id": pack_for_importer(im.get("importer_id", "")), "enabled": pack_for_importer(im.get("importer_id", "")) in en}
-        for im in (desc.get("importers") or [])
+        for im in raw_importers
     ]
     listeners = list(desc.get("listeners") or [])
     return {
