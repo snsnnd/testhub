@@ -26,6 +26,7 @@ const ST = {
   reportSearch: '',
   reportReqSeq: 0,
   reportTab: 'steps',
+  overviewEnv: 'all',
   drag: null,
   portLabels: { out: '下一步', always: '顺序', pass: '通过', fail: '失败', true: '是', false: '否', body: '循环体', done: '完成' },
   activeJobId: null,

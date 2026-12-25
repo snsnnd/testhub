@@ -145,8 +145,8 @@
               <p>项目 <b id="overviewProjLabel"></b> 执行覆盖率、分类汇总与最近失败项</p>
             </div>
             <div class="row">
+              <select id="ovEnvFilter" onchange="setOverviewEnv(this.value)" title="按环境 / 设备版本筛选总览与导出范围" style="padding:4px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface)"><option value="all">全部环境</option></select>
               <button class="btn btn-sm" onclick="loadReports()">刷新数据</button>
-              <button class="btn btn-sm" onclick="openProjectCasesTable()">完整测试用例表</button>
               <button class="btn btn-sm" onclick="downloadOfflineReportZip()">导出离线报告包</button>
               <button class="btn btn-sm" onclick="openProjectSummaryReport()">查看综合报告</button>
               <button class="btn btn-sm btn-primary" onclick="switchView('flow')">进入流程编排</button>
@@ -465,7 +465,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="/static/js/state.js?v=studio9"></script>
+  <script src="/static/js/state.js?v=studio25"></script>
   <script src="/static/js/shell_projects.js?v=studio9"></script>
   <script src="/static/js/environments.js?v=studio9"></script>
   <script src="/static/js/plugins.js?v=studio11"></script>
@@ -477,7 +477,7 @@
   <script src="/static/js/json_viewer.js?v=studio23"></script>
   <script src="/static/js/reports.js?v=studio16"></script>
   <script src="/static/js/interfaces.js?v=studio9"></script>
-  <script src="/static/js/overview.js?v=studio23"></script>
+  <script src="/static/js/overview.js?v=studio25"></script>
   <script src="/static/js/main.js?v=studio9"></script>
 </body>
 </html>

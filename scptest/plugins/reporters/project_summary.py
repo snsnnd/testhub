@@ -95,13 +95,31 @@ def _read_flow_steps(runs_dir: Path, run_id: str) -> list[dict[str, Any]]:
     return out
 
 
+def _run_scope_label(manifest: dict[str, Any] | None) -> str:
+    """返回运行记录所属的「环境/设备」维度标签。"""
+    m = manifest or {}
+    env = str(m.get("env") or "").strip()
+    res_def = (m.get("resources") or {}).get("default") if isinstance(m.get("resources"), dict) else {}
+    model = str((res_def or {}).get("model") or "").strip()
+    fw = str((res_def or {}).get("fw_version") or "").strip()
+    dev = " · ".join(x for x in (model, fw) if x)
+    if env and dev:
+        return f"{env} ({dev})"
+    return env or dev or "默认环境"
+
+
 def _aggregate_project_data(
     project: dict[str, Any],
     flows: list[dict[str, Any]],
     runs: list[dict[str, Any]],
     runs_dir: Path,
+    env_filter: str = "",
 ) -> dict[str, Any]:
     pid = str(project.get("id") or "")
+    ef = str(env_filter or "").strip()
+    available_envs = sorted({_run_scope_label(r.get("manifest")) for r in runs if isinstance(r, dict)})
+    if ef and ef != "all":
+        runs = [r for r in runs if _run_scope_label(r.get("manifest")) == ef]
     hist_by_key: dict[str, list[dict[str, Any]]] = {}
     for r in runs:
         m = r.get("manifest") or {}
@@ -233,6 +251,8 @@ def _aggregate_project_data(
         "case_fail": case_fail,
         "case_skip": case_skip,
         "runs_count": len(runs),
+        "env_filter": ef if ef and ef != "all" else "",
+        "available_envs": available_envs,
     }
 
 
@@ -241,10 +261,11 @@ def build_project_offline_zip(
     flows: list[dict[str, Any]],
     runs: list[dict[str, Any]],
     runs_dir: Path,
+    env_filter: str = "",
 ) -> bytes:
-    """打包完整的离线 HTML 报告（含总览、按流程分组测试用例明细、以及全部最新流程的 report.html 与附件/截图）。"""
-    agg = _aggregate_project_data(project, flows, runs, runs_dir)
-    index_html = build_project_summary_html(project, flows, runs, runs_dir, offline=True)
+    """打包完整的离线 HTML 报告（含总览、缺陷追踪对照、按流程分组测试用例明细、以及全部最新流程的 report.html 与附件/截图）。"""
+    agg = _aggregate_project_data(project, flows, runs, runs_dir, env_filter=env_filter)
+    index_html = build_project_summary_html(project, flows, runs, runs_dir, offline=True, env_filter=env_filter)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zf.writestr("综合测试报告.html", index_html.encode("utf-8"))
@@ -336,12 +357,15 @@ def build_project_summary_html(
     runs: list[dict[str, Any]],
     runs_dir: Path,
     offline: bool = False,
+    env_filter: str = "",
 ) -> str:
-    agg = _aggregate_project_data(project, flows, runs, runs_dir)
+    agg = _aggregate_project_data(project, flows, runs, runs_dir, env_filter=env_filter)
     pid = agg["pid"]
     pname = agg["pname"]
     pdesc = agg["pdesc"]
     now_str = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    scope_txt = agg["env_filter"] or "全部环境 / 设备"
+    zip_qs = f"?env={html.escape(agg['env_filter'])}" if agg["env_filter"] else ""
 
     def _rpt_href(run_id: str) -> str:
         return f"reports/{run_id}/report.html" if offline else f"/api/runs/{run_id}/report.html?project_id={pid}"
@@ -594,10 +618,10 @@ def build_project_summary_html(
   <header class="head">
     <div>
       <h1>{html.escape(pname)} · 综合测试报告</h1>
-      <div class="sub">项目标识：{html.escape(pid)}{f' · {html.escape(pdesc)}' if pdesc else ''} · 生成时间：{now_str}</div>
+      <div class="sub">项目标识：{html.escape(pid)} · 范围：{html.escape(scope_txt)}{f' · {html.escape(pdesc)}' if pdesc else ''} · 生成时间：{now_str}</div>
     </div>
     <div style="display:flex;gap:8px;flex-shrink:0">
-      {"" if offline else f"<a class='btn' href='/api/projects/{html.escape(pid)}/offline_report.zip' style='text-decoration:none'>导出离线报告包</a>"}
+      {"" if offline else f"<a class='btn' href='/api/projects/{html.escape(pid)}/offline_report.zip{zip_qs}' style='text-decoration:none'>导出离线报告包</a>"}
       <button class="btn primary" onclick="window.print()">打印 / 导出 PDF</button>
     </div>
   </header>

@@ -501,6 +501,7 @@ class GenericEngine:
             "plan_id": plan_id,
             "plan_name": str(plan.get("name") or plan_id),
             "project_id": str(plan.get("project_id") or "default"),
+            "env": str(env or "").strip(),
             "version": str(plan.get("version") or "1"),
             "content_hash": compute_content_hash(plan),
             "created_by": str(plan.get("created_by") or "local"),

@@ -410,7 +410,7 @@ def api_job_events(
 
 # ---- 5. 统一运行记录（按 project_id 隔离） ----
 @app.get("/api/projects/{project_id}/offline_report.zip")
-def api_project_offline_report_zip(project_id: str):
+def api_project_offline_report_zip(project_id: str, env: str = ""):
     from urllib.parse import quote
     from .plugins.reporters.project_summary import build_project_offline_zip
 
@@ -421,8 +421,9 @@ def api_project_offline_report_zip(project_id: str):
     flows = flow_store.list_flows(project_id=project_id)
     runs = st.list_runs(project_id=project_id)
     runs_dir = st._kind_dir("runs", project_id)
-    zbytes = build_project_offline_zip(proj, flows, runs, runs_dir)
-    fname = f"{project_id}_完整离线测试报告.zip"
+    zbytes = build_project_offline_zip(proj, flows, runs, runs_dir, env_filter=env)
+    suffix = f"_{env.replace(' ', '').replace('·', '-')}" if env and env != "all" else ""
+    fname = f"{project_id}{suffix}_完整离线测试报告.zip"
     encoded = quote(fname)
     return Response(
         content=zbytes,
@@ -466,7 +467,7 @@ def api_project_summary_cases(project_id: str):
 
 
 @app.get("/api/projects/{project_id}/summary_report.html")
-def api_project_summary_report(project_id: str, download: int = 0):
+def api_project_summary_report(project_id: str, download: int = 0, env: str = ""):
     from .plugins.reporters.project_summary import build_project_summary_html
 
     proj = load_project(_root(), project_id)
@@ -476,7 +477,7 @@ def api_project_summary_report(project_id: str, download: int = 0):
     flows = flow_store.list_flows(project_id=project_id)
     runs = st.list_runs(project_id=project_id)
     runs_dir = st._kind_dir("runs", project_id)
-    doc = build_project_summary_html(proj, flows, runs, runs_dir)
+    doc = build_project_summary_html(proj, flows, runs, runs_dir, env_filter=env)
     headers: dict[str, str] = {}
     if download:
         headers["Content-Disposition"] = f'attachment; filename="{project_id}_summary_report.html"'

@@ -1,8 +1,22 @@
 /* ---------- Project Overview / Test Plan Dashboard ---------- */
-function _buildFlowStatusMap() {
+function _runScopeLabel(r) {
+  const m = r?.manifest || {};
+  const env = String(m.env || '').trim();
+  const def = (m.resources && typeof m.resources === 'object') ? (m.resources.default || {}) : {};
+  const dev = [String(def.model || '').trim(), String(def.fw_version || '').trim()].filter(Boolean).join(' · ');
+  if (env && dev) return `${env} (${dev})`;
+  return env || dev || '默认环境';
+}
+
+function setOverviewEnv(val) {
+  ST.overviewEnv = val || 'all';
+  renderOverview();
+}
+
+function _buildFlowStatusMap(runs) {
   const histByFlow = {};
-  const runs = Array.isArray(ST.reports) ? ST.reports : [];
-  for (const r of runs) {
+  const list = Array.isArray(runs) ? runs : [];
+  for (const r of list) {
     const pid = String(r.manifest?.plan_id || '').trim();
     const pname = String(r.manifest?.plan_name || '').trim();
     const ts = String(r.manifest?.started_at || r.run_id || '');
@@ -43,19 +57,15 @@ function _trendMeta(hist) {
 
 function openProjectSummaryReport() {
   if (!ST.projectId) { toast('请先选择项目'); return; }
-  window.open(`/api/projects/${encodeURIComponent(ST.projectId)}/summary_report.html`, '_blank');
-}
-
-function openProjectCasesTable() {
-  if (!ST.projectId) { toast('请先选择项目'); return; }
-  const pname = ST.project?.name || ST.projectId;
-  openJsonTableModal(`/api/projects/${encodeURIComponent(ST.projectId)}/summary_cases.json`, `${pname} · 完整测试用例明细`);
+  const qs = ST.overviewEnv && ST.overviewEnv !== 'all' ? `?env=${encodeURIComponent(ST.overviewEnv)}` : '';
+  window.open(`/api/projects/${encodeURIComponent(ST.projectId)}/summary_report.html${qs}`, '_blank');
 }
 
 function downloadOfflineReportZip() {
   if (!ST.projectId) { toast('请先选择项目'); return; }
+  const qs = ST.overviewEnv && ST.overviewEnv !== 'all' ? `?env=${encodeURIComponent(ST.overviewEnv)}` : '';
   const a = document.createElement('a');
-  a.href = `/api/projects/${encodeURIComponent(ST.projectId)}/offline_report.zip`;
+  a.href = `/api/projects/${encodeURIComponent(ST.projectId)}/offline_report.zip${qs}`;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => a.remove(), 500);
@@ -86,13 +96,27 @@ function renderOverview() {
   if (projEl) projEl.textContent = ST.project ? `${ST.project.name} (${ST.projectId})` : '—';
 
   const flows = Array.isArray(ST.flows) ? ST.flows : [];
-  const runs = Array.isArray(ST.reports) ? ST.reports : [];
+  const allRuns = Array.isArray(ST.reports) ? ST.reports : [];
+  const scopes = Array.from(new Set(allRuns.map(r => _runScopeLabel(r)))).sort();
+  if (ST.overviewEnv && ST.overviewEnv !== 'all' && !scopes.includes(ST.overviewEnv)) {
+    ST.overviewEnv = 'all';
+  }
+  const envSel = document.getElementById('ovEnvFilter');
+  if (envSel) {
+    envSel.innerHTML = `<option value="all">全部环境 (${allRuns.length})</option>` + scopes.map(sc => {
+      const cnt = allRuns.filter(r => _runScopeLabel(r) === sc).length;
+      return `<option value="${esc(sc)}" ${ST.overviewEnv === sc ? 'selected' : ''}>${esc(sc)} (${cnt})</option>`;
+    }).join('');
+  }
+  const runs = (ST.overviewEnv && ST.overviewEnv !== 'all')
+    ? allRuns.filter(r => _runScopeLabel(r) === ST.overviewEnv)
+    : allRuns;
   if (!flows.length) {
     el.innerHTML = `<div class="empty-state">当前项目还没有任何测试流程，点击「流程编排」新建或导入。</div>`;
     return;
   }
 
-  const latestMap = _buildFlowStatusMap();
+  const latestMap = _buildFlowStatusMap(runs);
   const destructiveCount = flows.filter(f => f.destructive).length;
   const normalCount = flows.length - destructiveCount;
 
