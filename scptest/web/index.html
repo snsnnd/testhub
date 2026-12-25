@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TestHub Studio · 通用插件化自动化测试工作台</title>
   <link rel="stylesheet" href="/static/css/base.css?v=studio9" />
-  <link rel="stylesheet" href="/static/css/flow.css?v=studio9" />
+  <link rel="stylesheet" href="/static/css/flow.css?v=studio10" />
   <link rel="stylesheet" href="/static/css/components.css?v=studio18" />
   <link rel="stylesheet" href="/static/css/progress.css?v=studio21" />
 </head>
@@ -169,6 +169,7 @@
 
             <div class="row">
               <button class="btn btn-sm" id="btnOasImport" onclick="toggleStudioPopover('openapiPopover')">OpenAPI 导入</button>
+              <button class="btn btn-sm" id="btnFlowMeta" onclick="openFlowMetaModal()">属性</button>
               <button class="btn btn-sm" id="btnHooks" onclick="openHooksModal()">钩子 (0/0)</button>
               <button class="btn btn-sm btn-primary" onclick="toggleStudioPopover('pluginPopover')">+ 添加节点</button>
               <button class="btn btn-sm" onclick="autoLayout()">自动排版</button>
@@ -301,12 +302,8 @@
               <h2>插件中心</h2>
               <p>为当前项目 <b id="pluginProjLabel"></b> 启停插件包；点击任意组件卡片查看用法、参数与示例</p>
             </div>
-            <div class="pill-bar" id="pluginFilterBar">
+            <div class="pill-bar" id="pluginFilterBar" style="flex-wrap:wrap">
               <button class="pill-tab active" data-cat="all" onclick="setPluginFilter('all')">全部</button>
-              <button class="pill-tab" data-cat="steps" onclick="setPluginFilter('steps')">步骤</button>
-              <button class="pill-tab" data-cat="resources" onclick="setPluginFilter('resources')">资源</button>
-              <button class="pill-tab" data-cat="importers" onclick="setPluginFilter('importers')">导入器</button>
-              <button class="pill-tab" data-cat="listeners" onclick="setPluginFilter('listeners')">监听器</button>
             </div>
           </div>
 
@@ -330,7 +327,11 @@
             </div>
             <div class="row">
               <select id="ifConfigSelect" onchange="loadSelectedInterface()"></select>
-              <input type="text" id="ifSearch" placeholder="搜索路径 / 方法 / 别名..." oninput="renderInterfaceTable()" style="width:220px" />
+              <select id="ifEnvSelect" title="修改当前接口集所属环境" onchange="updateInterfaceEnv(this.value)" style="display:none;padding:4px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface)"><option value="">通用（未绑定）</option></select>
+              <select id="ifCatSelect" onchange="setInterfaceCategory(this.value)" style="padding:4px 8px;font-size:11.5px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface)"><option value="all">全部分类</option></select>
+              <input type="text" id="ifSearch" placeholder="搜索路径 / 方法 / 别名..." oninput="renderInterfaceTable()" style="width:190px" />
+              <button type="button" class="btn btn-sm btn-primary" id="btnIfAddItem" onclick="openInterfaceItemModal(-1)" style="display:none">+ 新增条目</button>
+              <button type="button" class="btn btn-sm btn-danger" id="btnIfDeleteFile" onclick="deleteSelectedInterfaceFile()" style="display:none">删除定义</button>
               <label class="btn btn-sm" style="cursor:pointer">
                 上传定义
                 <input type="file" id="ifUploadInput" accept=".json,.yaml,.yml" style="display:none" onchange="uploadProjectInterface(this)" />
@@ -390,6 +391,77 @@
     <div class="drawer-body" id="pluginDrawerBody"></div>
     <div class="drawer-foot" id="pluginDrawerFoot"></div>
   </aside>
+
+  <!-- 接口条目编辑弹窗 -->
+  <div class="modal-backdrop" id="ifItemModalBackdrop" onclick="if(event.target===this)closeInterfaceItemModal()">
+    <div class="modal-card" style="width:520px;max-width:94vw">
+      <div class="modal-head">
+        <b style="font-size:14px" id="ifItemModalTitle">编辑接口条目</b>
+        <button class="btn btn-sm" style="padding:2px 8px" onclick="closeInterfaceItemModal()">×</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+        <div class="row" style="gap:10px">
+          <div class="insp-field" style="flex:1;margin:0"><label>别名 alias</label><input id="ifiAlias" class="mono" placeholder="如 health.get 或 组件名.属性名" /></div>
+          <div class="insp-field" style="flex:1;margin:0"><label>分类 category</label><input id="ifiCategory" list="ifiCatList" placeholder="如 http / 基本参数" /><datalist id="ifiCatList"></datalist></div>
+        </div>
+        <div class="row" style="gap:10px">
+          <div class="insp-field" style="flex:1;margin:0"><label>组件 / 方法 component</label><input id="ifiComponent" class="mono" placeholder="如 GET 或 C语言脚本组件-1" /></div>
+          <div class="insp-field" style="flex:1;margin:0"><label>属性 / 路径 attr</label><input id="ifiAttr" class="mono" placeholder="如 /health 或 读码超时时间(ms)" /></div>
+        </div>
+        <div class="row" style="gap:10px">
+          <div class="insp-field" style="flex:1;margin:0"><label>类型 type</label><input id="ifiType" class="mono" placeholder="如 http / tcp / string / 1" /></div>
+          <div class="insp-field" style="flex:1;margin:0"><label>默认值 default</label><input id="ifiDefault" class="mono" placeholder="可选" /></div>
+        </div>
+        <div class="insp-field" style="margin:0"><label>说明 note（可选）</label><input id="ifiNote" placeholder="接口用途或注意事项" /></div>
+        <div id="ifiErr" style="font-size:11.5px;color:#b91c1c"></div>
+      </div>
+      <div class="modal-foot">
+        <span></span>
+        <div class="row">
+          <button class="btn btn-sm" onclick="closeInterfaceItemModal()">取消</button>
+          <button class="btn btn-sm btn-primary" onclick="saveInterfaceItemModal()">保存条目</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 流程属性编辑器弹窗 -->
+  <div class="modal-backdrop" id="flowMetaModalBackdrop" onclick="if(event.target===this)closeFlowMetaModal()">
+    <div class="modal-card" style="width:520px;max-width:94vw">
+      <div class="modal-head">
+        <div>
+          <b style="font-size:14px">流程属性</b>
+          <span class="muted mono" style="font-size:11px;margin-left:8px" id="fmModalSub"></span>
+        </div>
+        <button class="btn btn-sm" style="padding:2px 8px" onclick="closeFlowMetaModal()">×</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+        <div class="row" style="gap:10px">
+          <div class="insp-field" style="flex:1;margin:0"><label>流程 ID（英文/数字/下划线/中文）</label><input id="fmId" class="mono" placeholder="flow_demo" /></div>
+          <div class="insp-field" style="width:110px;margin:0"><label>顺序号 order</label><input id="fmOrder" type="number" step="1" class="mono" placeholder="自动" /></div>
+        </div>
+        <div class="insp-field" style="margin:0"><label>流程名称</label><input id="fmName" placeholder="请输入流程显示名称" /></div>
+        <div class="insp-field" style="margin:0">
+          <label>所属分类 category（可选已有分类或直接输入新分类）</label>
+          <input id="fmCategory" list="fmCategoryList" placeholder="留空则按关键词自动归类" />
+          <datalist id="fmCategoryList"></datalist>
+        </div>
+        <div class="insp-field" style="margin:0">
+          <label>标签 tags（用逗号或空格分隔）</label>
+          <input id="fmTags" placeholder="如：只读, 核心链路, BUG-01" />
+        </div>
+        <div class="insp-field" style="margin:0"><label>说明（可选）</label><textarea id="fmDesc" rows="3" style="width:100%;font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:vertical" placeholder="流程测试目的与覆盖范围"></textarea></div>
+        <div id="fmErr" style="font-size:11.5px;color:#b91c1c"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-sm btn-danger" id="btnFlowDelete" onclick="deleteCurrentFlow()">删除流程</button>
+        <div class="row">
+          <button class="btn btn-sm" onclick="closeFlowMetaModal()">取消</button>
+          <button class="btn btn-sm btn-primary" onclick="applyFlowMeta(true)">保存属性</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 环境编辑器弹窗 -->
   <div class="modal-backdrop" id="envModalBackdrop" onclick="if(event.target===this)closeEnvModal()">
@@ -467,17 +539,17 @@
   <div class="toast" id="toast"></div>
   <script src="/static/js/state.js?v=studio25"></script>
   <script src="/static/js/shell_projects.js?v=studio9"></script>
-  <script src="/static/js/environments.js?v=studio9"></script>
-  <script src="/static/js/plugins.js?v=studio11"></script>
-  <script src="/static/js/flow_core.js?v=studio9"></script>
+  <script src="/static/js/environments.js?v=studio13"></script>
+  <script src="/static/js/plugins.js?v=studio26"></script>
+  <script src="/static/js/flow_core.js?v=studio13"></script>
   <script src="/static/js/hooks.js?v=studio9"></script>
-  <script src="/static/js/editor.js?v=studio9"></script>
+  <script src="/static/js/editor.js?v=studio13"></script>
   <script src="/static/js/openapi.js?v=studio9"></script>
-  <script src="/static/js/progress.js?v=studio24"></script>
+  <script src="/static/js/progress.js?v=studio26"></script>
   <script src="/static/js/json_viewer.js?v=studio23"></script>
-  <script src="/static/js/reports.js?v=studio16"></script>
-  <script src="/static/js/interfaces.js?v=studio9"></script>
-  <script src="/static/js/overview.js?v=studio25"></script>
+  <script src="/static/js/reports.js?v=studio19"></script>
+  <script src="/static/js/interfaces.js?v=studio12"></script>
+  <script src="/static/js/overview.js?v=studio27"></script>
   <script src="/static/js/main.js?v=studio9"></script>
 </body>
 </html>

@@ -250,5 +250,13 @@ class ShellExecStep(StepPlugin):
                     pass
 
 
+PACK_META = {
+    "id": "shell",
+    "name": "Shell / 命令行",
+    "description": "本机命令执行、脚本调用与退出码/输出断言",
+    "order": 20,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_step(ShellExecStep())

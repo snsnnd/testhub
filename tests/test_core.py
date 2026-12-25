@@ -2321,6 +2321,221 @@ class KernelRegressionTests(unittest.TestCase):
             self.assertIn("正对照 1", rep_html)
             self.assertIn("期望", rep_html)
 
+    def test_flow_store_normalizes_steps_on_load_and_strips_on_save(self) -> None:
+        from unittest.mock import patch
+        import yaml
+        from scptest import flow_store
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fdir = root / "projects" / "demo" / "flows"
+            fdir.mkdir(parents=True, exist_ok=True)
+            raw_yaml = {
+                "id": "lin_demo",
+                "name": "线性测试流程",
+                "steps": [
+                    {"id": "s1", "action": "control.set_var", "label": "设变量", "params": {"name": "a", "value": "1"}, "save_as": "v1", "timeout_s": 5},
+                    {"id": "s2", "action": "control.assert", "label": "校验", "params": {"actual": "{{a}}", "op": "eq", "expected": "1"}, "when": "True", "on_error": "continue"},
+                ],
+            }
+            fpath = fdir / "lin_demo.yaml"
+            fpath.write_text(yaml.safe_dump(raw_yaml, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+            with patch.object(flow_store, "ROOT_DIR", root):
+                loaded = flow_store.load_flow("lin_demo", project_id="demo")
+                self.assertNotIn("steps", loaded)
+                self.assertEqual(len(loaded["nodes"]), 2)
+                self.assertEqual(len(loaded["edges"]), 1)
+                self.assertEqual(loaded["edges"][0], {"from": "s1", "to": "s2", "port": "always"})
+                self.assertEqual(loaded["nodes"][0]["save_as"], "v1")
+                self.assertEqual(loaded["nodes"][0]["timeout_s"], 5)
+                self.assertEqual(loaded["nodes"][1]["when"], "True")
+                self.assertEqual(loaded["nodes"][1]["on_error"], "continue")
+
+                # 磁盘原文件在仅读取时不被修改
+                on_disk_before = yaml.safe_load(fpath.read_text(encoding="utf-8"))
+                self.assertIn("steps", on_disk_before)
+
+                # 编辑保存后写回标准 nodes + edges 并清理旧 steps
+                loaded["nodes"][0]["label"] = "设变量(已改)"
+                loaded["steps"] = [{"id": "stale", "action": "control.noop"}]
+                flow_store.save_flow(loaded, project_id="demo")
+                on_disk_after = yaml.safe_load(fpath.read_text(encoding="utf-8"))
+                self.assertNotIn("steps", on_disk_after)
+                self.assertEqual(on_disk_after["nodes"][0]["label"], "设变量(已改)")
+                self.assertEqual(len(on_disk_after["edges"]), 1)
+
+                # 直接保存无 nodes 的纯 steps 流程时仍保留 steps
+                flow_store.save_flow({"id": "raw_steps", "steps": [{"id": "x1", "action": "control.noop"}]}, project_id="demo")
+                raw_saved = yaml.safe_load((fdir / "raw_steps.yaml").read_text(encoding="utf-8"))
+                self.assertIn("steps", raw_saved)
+
+    def test_flow_store_list_ordering_by_category_order_and_flow_order(self) -> None:
+        from unittest.mock import patch
+        import yaml
+        from scptest import flow_store
+        from scptest.core import load_project, save_project
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pdir = root / "projects" / "ord"
+            fdir = pdir / "flows"
+            fdir.mkdir(parents=True, exist_ok=True)
+            save_project(root, {"id": "ord", "name": "排序测试", "category_order": ["二类", "一类"]})
+            # 确认 save_project 不传 category_order 时不会丢失既有排序
+            save_project(root, {"id": "ord", "name": "排序测试2"})
+            self.assertEqual(load_project(root, "ord")["category_order"], ["二类", "一类"])
+
+            flows = [
+                ("z_first.yaml", {"id": "z_first", "name": "Z流程", "category": "一类", "order": 1, "nodes": []}),
+                ("a_second.yaml", {"id": "a_second", "name": "A流程", "category": "一类", "order": 2, "nodes": []}),
+                ("scp_10.yaml", {"id": "scp_10", "name": "SCP-10", "category": "二类", "nodes": []}),
+                ("scp_2.yaml", {"id": "scp_2", "name": "SCP-2", "category": "二类", "nodes": []}),
+                ("f_custom.yaml", {"id": "f_custom", "name": "F自定义", "category": "未配置分类", "nodes": []}),
+            ]
+            for fname, data in flows:
+                (fdir / fname).write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+            with patch.object(flow_store, "ROOT_DIR", root):
+                listed = flow_store.list_flows(project_id="ord")
+                self.assertEqual(
+                    [f["id"] for f in listed],
+                    ["scp_2", "scp_10", "z_first", "a_second", "f_custom"],
+                )
+                self.assertEqual(listed[2]["order"], 1)
+
+    def test_consistency_plugin_packs_category_word_boundary_and_status_cls(self) -> None:
+        from scptest.core import PluginRegistry, classify_run_status, get_plugin_packs
+        from scptest.flow_store import infer_category
+
+        pack_map = {p["id"]: p for p in get_plugin_packs()}
+        for pid in ("control", "reporters", "http", "scp", "shell", "net", "probe", "perf", "human", "manual", "desktop", "browser"):
+            self.assertIn(pid, pack_map)
+        self.assertIn("scp_ui.", pack_map["scp"]["step_prefixes"])
+        self.assertIn("scp.", pack_map["scp"]["step_prefixes"])
+        self.assertTrue(pack_map["control"]["locked"])
+        self.assertTrue(pack_map["reporters"]["locked"])
+
+        # 无 PACK_META 的第三方插件也应自动推导包元数据
+        class _DummyStep(StepPlugin):
+            action = "custom_xyz.ping"
+            group = "自定义拓展"
+            def execute(self, ctx, params):
+                return StepResult(ok=True, passed=True, actual="ok")
+
+        dyn_reg = PluginRegistry()
+        dyn_reg._invoke_register("custom_xyz", lambda r: r.register_step(_DummyStep()), None)
+        dyn_packs = {p["id"]: p for p in dyn_reg.list_packs()}
+        self.assertIn("custom_xyz", dyn_packs)
+        self.assertEqual(dyn_packs["custom_xyz"]["name"], "自定义拓展")
+        self.assertEqual(dyn_packs["custom_xyz"]["step_prefixes"], ["custom_xyz."])
+
+        # 未配置规则时核心不硬编码任何业务词，默认归入“其他”
+        self.assertEqual(
+            infer_category({}, fid="scp_08_full_param_fuzz", name="SCP-08 全量参数脏值扫射（Suite A）"),
+            "其他",
+        )
+        rules = [
+            {"category": "上位机 UI", "regex": r"(?<![a-z0-9])ui(?![a-z0-9])", "keywords": ["上位机"]},
+            {"category": "边界与异常", "keywords": ["fuzz", "脏"]},
+        ]
+        # 配置规则后 "Suite A" 不应误命中 "ui"
+        self.assertEqual(
+            infer_category({}, fid="scp_08_full_param_fuzz", name="SCP-08 全量参数脏值扫射（Suite A）", rules=rules),
+            "边界与异常",
+        )
+        self.assertEqual(
+            infer_category({}, fid="scp_31_ui_plugin_e2e", name="上位机 UI 测试", rules=rules),
+            "上位机 UI",
+        )
+
+        # 统一状态分类
+        self.assertEqual(classify_run_status({"overall_passed": True, "teardown_failed": False}), "pass")
+        self.assertEqual(classify_run_status({"overall_passed": True, "teardown_failed": True}), "fail")
+        self.assertEqual(classify_run_status({"overall_passed": False, "status": "cancelled"}), "warn")
+        self.assertEqual(classify_run_status({"overall_passed": False, "status": "aborted"}), "warn")
+        self.assertEqual(classify_run_status({"overall_passed": False, "status": "failed"}), "fail")
+
+    def test_cli_exit_code_uses_unified_status(self) -> None:
+        from scptest.cli import _exit_code
+
+        self.assertEqual(_exit_code({"summary": {"overall_passed": True, "teardown_failed": False}}), 0)
+        self.assertEqual(_exit_code({"summary": {"overall_passed": True, "teardown_failed": True}}), 1)
+        self.assertEqual(_exit_code({"summary": {"overall_passed": False, "status": "cancelled"}}), 1)
+        self.assertEqual(_exit_code({"summary": {"failed": 0}}), 0)
+        self.assertEqual(_exit_code({"summary": {"failed": 2}}), 1)
+
+    def test_flow_store_auto_order_increment_and_decrement(self) -> None:
+        from unittest.mock import patch
+        from scptest import flow_store
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            with patch.object(flow_store, "ROOT_DIR", root):
+                f1 = flow_store.save_flow({"id": "fa", "name": "A", "category": "测试"}, project_id="p1")
+                f2 = flow_store.save_flow({"id": "fb", "name": "B", "category": "测试"}, project_id="p1")
+                f3 = flow_store.save_flow({"id": "fc", "name": "C", "category": "测试"}, project_id="p1")
+                self.assertEqual([f1["order"], f2["order"], f3["order"]], [1, 2, 3])
+
+                # 编辑已有流程时不改变原 order
+                f2_upd = flow_store.save_flow({"id": "fb", "name": "B2", "category": "测试"}, project_id="p1")
+                self.assertEqual(f2_upd["order"], 2)
+
+                # 删除第 2 个，后续第 3 个自动减 1 变成 2
+                self.assertTrue(flow_store.delete_flow("fb", project_id="p1"))
+                listed = flow_store.list_flows(project_id="p1")
+                self.assertEqual([(x["id"], x["order"]) for x in listed], [("fa", 1), ("fc", 2)])
+
+                # 再新建时自动加 1 变成 3
+                f4 = flow_store.save_flow({"id": "fd", "name": "D", "category": "测试"}, project_id="p1")
+                self.assertEqual(f4["order"], 3)
+
+    def test_project_interface_crud_and_kind_detection(self) -> None:
+        from scptest.core import (
+            delete_project_interface,
+            list_project_interfaces,
+            load_project_interface,
+            save_project_interface,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            saved = save_project_interface(
+                root,
+                "demo",
+                "probe_demo",
+                {
+                    "title": "多协议探测集",
+                    "kind": "probe",
+                    "protocol": "http",
+                    "env": "env_a",
+                    "items": [
+                        {"alias": "health", "category": "系统", "component": "GET", "attr": "/health", "type": "http", "default": "200"}
+                    ],
+                },
+            )
+            self.assertEqual(saved["kind"], "probe")
+            self.assertEqual(saved["protocol"], "http")
+            self.assertEqual(saved["env"], "env_a")
+            self.assertEqual(len(saved["items"]), 1)
+
+            listed = list_project_interfaces(root, "demo")
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["kind"], "probe")
+            self.assertEqual(listed[0]["env"], "env_a")
+
+            updated = save_project_interface(
+                root,
+                "demo",
+                "probe_demo",
+                {"env": "", "items": [{"alias": "health", "category": "健康检查", "component": "GET", "attr": "/health", "type": "http", "default": "200"}]},
+            )
+            self.assertEqual(updated["env"], "")
+            self.assertEqual(updated["items"][0]["category"], "健康检查")
+            self.assertEqual(load_project_interface(root, "demo", "probe_demo")["kind"], "probe")
+            self.assertTrue(delete_project_interface(root, "demo", "probe_demo"))
+            self.assertEqual(list_project_interfaces(root, "demo"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

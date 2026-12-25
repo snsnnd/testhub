@@ -67,5 +67,13 @@ class ManualCheckStep(StepPlugin):
         )
 
 
+PACK_META = {
+    "id": "manual",
+    "name": "人工走查",
+    "description": "需人工确认视觉/物理结果的交互步骤",
+    "order": 60,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_step(ManualCheckStep())

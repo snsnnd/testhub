@@ -24,91 +24,14 @@ from .storage import _safe_child
 
 _SECRET_KEY_RE = re.compile(r"(password|passwd|secret|token|api[_-]?key|authorization|cookie|private[_-]?key)", re.I)
 
-PLUGIN_PACKS: list[dict[str, Any]] = [
-    {
-        "id": "control",
-        "name": "控制与断言",
-        "description": "变量、断言、分支、循环、遍历、子流程与快照对比（内核基础能力）",
-        "locked": True,
-        "step_prefixes": ["control."],
-        "resource_types": [],
-        "importer_ids": [],
-        "listener_ids": [],
-    },
-    {
-        "id": "reporters",
-        "name": "报告与复现包",
-        "description": "离线 HTML 报告、JSONL 步骤记录与 1:1 复现包归档（基础能力）",
-        "locked": True,
-        "step_prefixes": [],
-        "resource_types": [],
-        "importer_ids": [],
-        "listener_ids": ["repro_bundle", "html_report"],
-    },
-    {
-        "id": "http",
-        "name": "HTTP / REST 接口",
-        "description": "REST 请求、multipart 上传、SHA-256 校验、JSON Schema 与 OpenAPI 导入",
-        "locked": False,
-        "step_prefixes": ["http."],
-        "resource_types": ["http"],
-        "importer_ids": ["openapi"],
-        "listener_ids": [],
-    },
-    {
-        "id": "scp",
-        "name": "SCP 硬件读码器",
-        "description": "MS1000 / MS1020 二进制协议参数读写、抓图、触发与固件接口包导入",
-        "locked": False,
-        "step_prefixes": ["scp."],
-        "resource_types": ["scp_reader"],
-        "importer_ids": ["scp_xml_zip"],
-        "listener_ids": [],
-    },
-    {
-        "id": "shell",
-        "name": "Shell / 命令行",
-        "description": "本机命令执行、脚本调用与退出码/输出断言",
-        "locked": False,
-        "step_prefixes": ["shell."],
-        "resource_types": [],
-        "importer_ids": [],
-        "listener_ids": [],
-    },
-    {
-        "id": "manual",
-        "name": "人工走查",
-        "description": "需人工确认视觉/物理结果的交互步骤",
-        "locked": False,
-        "step_prefixes": ["manual."],
-        "resource_types": [],
-        "importer_ids": [],
-        "listener_ids": [],
-    },
-    {
-        "id": "desktop",
-        "name": "桌面 GUI 自动化",
-        "description": "Windows 原生桌面窗口、鼠标、键盘、截图和 DPI 感知自动化",
-        "locked": False,
-        "step_prefixes": ["desktop."],
-        "resource_types": ["desktop"],
-        "importer_ids": [],
-        "listener_ids": [],
-    },
-    {
-        "id": "browser",
-        "name": "浏览器 E2E (Playwright)",
-        "description": "Web 页面跳转、输入、点击、断言与截图（需安装 Playwright）",
-        "locked": False,
-        "step_prefixes": ["browser."],
-        "resource_types": ["browser"],
-        "importer_ids": [],
-        "listener_ids": [],
-    },
-]
+def get_plugin_packs() -> list[dict[str, Any]]:
+    """动态从 PluginRegistry 获取全部已发现插件包元数据（零硬编码表）。"""
+    from .registry import get_default_registry
+    return get_default_registry().list_packs()
 
-LOCKED_PACK_IDS = frozenset(p["id"] for p in PLUGIN_PACKS if p["locked"])
-ALL_PACK_IDS = [p["id"] for p in PLUGIN_PACKS]
+
+def _locked_pack_ids(packs: list[dict[str, Any]]) -> frozenset[str]:
+    return frozenset(p["id"] for p in packs if p.get("locked"))
 
 
 def _normalize_id(project_id: str) -> str:
@@ -145,14 +68,22 @@ def _ensure_subdirs(pdir: Path) -> None:
         (pdir / sub).mkdir(parents=True, exist_ok=True)
 
 
-def normalize_enabled_plugins(plugins: list[str] | None) -> list[str]:
+def normalize_enabled_plugins(plugins: list[str] | None, packs: list[dict[str, Any]] | None = None) -> list[str]:
+    eff_packs = packs if packs is not None else get_plugin_packs()
+    all_ids = [p["id"] for p in eff_packs]
+    locked = _locked_pack_ids(eff_packs)
     if plugins is None:
-        return list(ALL_PACK_IDS)
+        return list(all_ids)
     chosen = {str(x).strip() for x in plugins if str(x).strip()}
     ordered: list[str] = []
-    for pid in ALL_PACK_IDS:
-        if pid in LOCKED_PACK_IDS or pid in chosen:
+    for pid in all_ids:
+        if pid in locked or pid in chosen:
             ordered.append(pid)
+    # 保留用户配置中尚未加载的外部插件 ID，避免卸载/临时缺失时被静默抹掉
+    for pid in plugins:
+        sp = str(pid).strip()
+        if sp and sp not in ordered:
+            ordered.append(sp)
     return ordered
 
 
@@ -214,6 +145,8 @@ def load_project(root_dir: Path, project_id: str) -> dict[str, Any]:
         "description": str(data.get("description") or ""),
         "default_env": str(data.get("default_env") or ""),
         "enabled_plugins": normalize_enabled_plugins(data.get("enabled_plugins")),
+        "category_order": [str(x).strip() for x in (data.get("category_order") or []) if str(x).strip()],
+        "category_rules": [r for r in (data.get("category_rules") or []) if isinstance(r, dict)],
         "updated_at": str(data.get("updated_at") or ""),
     }
 
@@ -222,7 +155,22 @@ def save_project(root_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
     pid = _normalize_id(str(data.get("id") or ""))
     pdir = project_dir(root_dir, pid)
     _ensure_subdirs(pdir)
-    payload = {
+    meta_file = pdir / "project.yaml"
+    old: dict[str, Any] = {}
+    if meta_file.is_file():
+        try:
+            old = yaml.safe_load(meta_file.read_text(encoding="utf-8-sig")) or {}
+        except Exception:
+            old = {}
+    if "category_order" in data:
+        cat_order = [str(x).strip() for x in (data.get("category_order") or []) if str(x).strip()]
+    else:
+        cat_order = [str(x).strip() for x in (old.get("category_order") or []) if str(x).strip()]
+    if "category_rules" in data:
+        cat_rules = [r for r in (data.get("category_rules") or []) if isinstance(r, dict)]
+    else:
+        cat_rules = [r for r in (old.get("category_rules") or []) if isinstance(r, dict)]
+    payload: dict[str, Any] = {
         "id": pid,
         "name": str(data.get("name") or pid).strip() or pid,
         "description": str(data.get("description") or "").strip(),
@@ -230,7 +178,11 @@ def save_project(root_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
         "enabled_plugins": normalize_enabled_plugins(data.get("enabled_plugins")),
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
-    (pdir / "project.yaml").write_text(
+    if cat_order:
+        payload["category_order"] = cat_order
+    if cat_rules:
+        payload["category_rules"] = cat_rules
+    meta_file.write_text(
         yaml.safe_dump(payload, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
@@ -373,65 +325,66 @@ def delete_env(root_dir: Path, project_id: str, env_name: str) -> bool:
     return True
 
 
-def pack_for_action(action: str) -> str:
+def pack_for_action(action: str, packs: list[dict[str, Any]] | None = None) -> str:
     act = str(action or "")
-    for p in PLUGIN_PACKS:
-        if any(act.startswith(pref) for pref in p["step_prefixes"]):
+    for p in (packs if packs is not None else get_plugin_packs()):
+        if any(act.startswith(pref) for pref in p.get("step_prefixes") or ()):
             return p["id"]
     return "control"
 
 
-def pack_for_resource(resource_type: str) -> str:
+def pack_for_resource(resource_type: str, packs: list[dict[str, Any]] | None = None) -> str:
     rt = str(resource_type or "")
-    for p in PLUGIN_PACKS:
-        if rt in p["resource_types"]:
+    for p in (packs if packs is not None else get_plugin_packs()):
+        if rt in (p.get("resource_types") or ()):
             return p["id"]
     return "control"
 
 
-def pack_for_importer(importer_id: str) -> str:
+def pack_for_importer(importer_id: str, packs: list[dict[str, Any]] | None = None) -> str:
     iid = str(importer_id or "")
-    for p in PLUGIN_PACKS:
-        if iid in p["importer_ids"]:
+    for p in (packs if packs is not None else get_plugin_packs()):
+        if iid in (p.get("importer_ids") or ()):
             return p["id"]
     return "control"
 
 
-def pack_for_listener(listener_id: str) -> str:
+def pack_for_listener(listener_id: str, packs: list[dict[str, Any]] | None = None) -> str:
     lid = str(listener_id or "")
-    for p in PLUGIN_PACKS:
-        if lid in p["listener_ids"]:
+    for p in (packs if packs is not None else get_plugin_packs()):
+        if lid in (p.get("listener_ids") or ()):
             return p["id"]
     return "reporters"
 
 
 def annotate_plugins_meta(desc: dict[str, Any], enabled_plugins: list[str] | None = None) -> dict[str, Any]:
-    en = set(normalize_enabled_plugins(enabled_plugins))
+    eff_packs = list(desc.get("packs")) if desc.get("packs") is not None else get_plugin_packs()
+    en = set(normalize_enabled_plugins(enabled_plugins, packs=eff_packs))
     raw_steps = desc.get("steps") or []
     raw_resources = desc.get("resources") or []
     raw_importers = desc.get("importers") or []
     active_packs = set()
     for s in raw_steps:
-        active_packs.add(pack_for_action(s.get("action", "")))
+        active_packs.add(pack_for_action(s.get("action", ""), eff_packs))
     for r in raw_resources:
-        active_packs.add(pack_for_resource(r.get("resource_type", "")))
+        active_packs.add(pack_for_resource(r.get("resource_type", ""), eff_packs))
     for im in raw_importers:
-        active_packs.add(pack_for_importer(im.get("importer_id", "")))
+        active_packs.add(pack_for_importer(im.get("importer_id", ""), eff_packs))
     packs = [
         {**p, "enabled": p["id"] in en}
-        for p in PLUGIN_PACKS
+        for p in eff_packs
         if p.get("locked") or p["id"] in active_packs
     ]
     steps = [
-        {**s, "pack_id": pack_for_action(s.get("action", "")), "enabled": pack_for_action(s.get("action", "")) in en}
+        {**s, "pack_id": pack_for_action(s.get("action", ""), eff_packs), "enabled": pack_for_action(s.get("action", ""), eff_packs) in en}
         for s in raw_steps
     ]
     resources = [
-        {**r, "pack_id": pack_for_resource(r.get("resource_type", "")), "enabled": pack_for_resource(r.get("resource_type", "")) in en}
+        {**r, "pack_id": pack_for_resource(r.get("resource_type", ""), eff_packs), "enabled": pack_for_resource(r.get("resource_type", ""), eff_packs) in en}
         for r in raw_resources
     ]
     importers = [
-        {**im, "pack_id": pack_for_importer(im.get("importer_id", "")), "enabled": pack_for_importer(im.get("importer_id", "")) in en}
+        {**im, "pack_id": pack_for_importer(im.get("importer_id", ""), eff_packs), "enabled": pack_for_importer(im.get("importer_id", ""), eff_packs) in en}
         for im in raw_importers
     ]
     listeners = list(desc.get("listeners") or [])
@@ -512,6 +465,18 @@ def find_plan_template_vars(plan: dict[str, Any]) -> list[str]:
 
 
 # ---- 项目级接口库（区分 HTTP OpenAPI 与 SCP 硬件配置集） ----
+def _detect_items_kind(obj: dict[str, Any], source: str = "root") -> str:
+    explicit = str(obj.get("kind") or "").strip().lower()
+    if explicit:
+        return explicit
+    src = str(obj.get("source") or "").strip().lower()
+    if src.startswith("probe:"):
+        return "probe"
+    if source == "configs" or src.startswith("online:") or "model" in obj:
+        return "scp"
+    return "items"
+
+
 def list_project_interfaces(root_dir: Path, project_id: str) -> list[dict[str, Any]]:
     if_dir = project_subdir(root_dir, project_id, "interfaces")
     if not if_dir.is_dir():
@@ -521,27 +486,33 @@ def list_project_interfaces(root_dir: Path, project_id: str) -> list[dict[str, A
     for p in sorted(if_dir.iterdir()):
         if not p.is_file() or p.suffix.lower() not in (".json", ".yaml", ".yml"):
             continue
-        kind = "openapi"
+        kind = "items"
+        protocol = ""
+        env_tag = ""
         count = 0
         title = p.stem
         try:
             raw = p.read_text(encoding="utf-8-sig")
             obj = json.loads(raw) if p.suffix.lower() == ".json" else (yaml.safe_load(raw) or {})
+            if isinstance(obj, dict):
+                env_tag = str(obj.get("env") or "").strip()
             if isinstance(obj, dict) and ("openapi" in obj or "swagger" in obj) and isinstance(obj.get("paths"), dict):
                 kind = "openapi"
+                protocol = "http"
                 title = str((obj.get("info") or {}).get("title") or p.stem)
                 count = sum(
                     len([m for m in v.keys() if m.lower() in ("get", "post", "put", "patch", "delete", "head", "options")])
                     for v in obj["paths"].values() if isinstance(v, dict)
                 )
             elif isinstance(obj, dict) and isinstance(obj.get("items"), list):
-                kind = "scp"
+                kind = _detect_items_kind(obj, source="root")
+                protocol = str(obj.get("protocol") or "")
                 title = str(obj.get("version") or obj.get("name") or p.stem)
                 count = len(obj["items"])
         except Exception:
             pass
-        out.append({"name": p.stem, "filename": p.name, "kind": kind, "title": title, "count": count, "source": "root"})
-    # SCP 配置集（interfaces/configs/*.yaml）
+        out.append({"name": p.stem, "filename": p.name, "kind": kind, "protocol": protocol, "env": env_tag, "title": title, "count": count, "source": "root"})
+    # 分组配置集（interfaces/configs/*.yaml）
     cfg_dir = if_dir / "configs"
     if cfg_dir.is_dir():
         for p in sorted(cfg_dir.iterdir()):
@@ -550,12 +521,17 @@ def list_project_interfaces(root_dir: Path, project_id: str) -> list[dict[str, A
             try:
                 obj = yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}
                 items = obj.get("items") or []
+                kind = _detect_items_kind(obj, source="configs") if isinstance(obj, dict) else "scp"
+                protocol = str((obj or {}).get("protocol") or "") if isinstance(obj, dict) else ""
+                env_tag = str((obj or {}).get("env") or "").strip() if isinstance(obj, dict) else ""
             except Exception:
-                obj, items = {}, []
+                obj, items, kind, protocol, env_tag = {}, [], "scp", "", ""
             out.append({
                 "name": p.stem,
                 "filename": f"configs/{p.name}",
-                "kind": "scp",
+                "kind": kind,
+                "protocol": protocol,
+                "env": env_tag,
                 "title": str(obj.get("name") or p.stem),
                 "count": len(items),
                 "source": "configs",
@@ -563,38 +539,116 @@ def list_project_interfaces(root_dir: Path, project_id: str) -> list[dict[str, A
     return out
 
 
-def load_project_interface(root_dir: Path, project_id: str, name: str, source: str = "root") -> dict[str, Any]:
+def _find_interface_file(root_dir: Path, project_id: str, name: str, source: str = "root") -> Path | None:
     if_dir = project_subdir(root_dir, project_id, "interfaces")
     base = (if_dir / "configs") if source == "configs" else if_dir
     for ext in (".json", ".yaml", ".yml"):
         p = _safe_child(base, f"{name}{ext}")
         if p.is_file():
-            raw = p.read_text(encoding="utf-8-sig")
-            obj = json.loads(raw) if ext == ".json" else (yaml.safe_load(raw) or {})
-            if isinstance(obj, dict) and ("openapi" in obj or "swagger" in obj) and isinstance(obj.get("paths"), dict):
-                endpoints = []
-                for path, methods in obj["paths"].items():
-                    if not isinstance(methods, dict):
-                        continue
-                    for m, op in methods.items():
-                        if m.lower() not in ("get", "post", "put", "patch", "delete", "head", "options"):
-                            continue
-                        if not isinstance(op, dict):
-                            continue
-                        hdrs = [
-                            pr.get("name", "")
-                            for pr in (op.get("parameters") or [])
-                            if isinstance(pr, dict) and pr.get("in") == "header"
-                        ]
-                        endpoints.append({
-                            "method": m.upper(),
-                            "path": path,
-                            "summary": str(op.get("summary") or op.get("operationId") or ""),
-                            "tags": list(op.get("tags") or []),
-                            "headers": hdrs,
-                            "has_body": bool(op.get("requestBody")),
-                        })
-                return {"name": name, "kind": "openapi", "title": str((obj.get("info") or {}).get("title") or name), "endpoints": endpoints}
-            items = obj.get("items") or [] if isinstance(obj, dict) else []
-            return {"name": name, "kind": "scp", "title": str((obj or {}).get("name") or name), "items": items}
-    raise FileNotFoundError(f"项目 {project_id} 中未找到接口集: {name}")
+            return p
+    return None
+
+
+def load_project_interface(root_dir: Path, project_id: str, name: str, source: str = "root") -> dict[str, Any]:
+    p = _find_interface_file(root_dir, project_id, name, source=source)
+    if p is None:
+        raise FileNotFoundError(f"项目 {project_id} 中未找到接口集: {name}")
+    ext = p.suffix.lower()
+    raw = p.read_text(encoding="utf-8-sig")
+    obj = json.loads(raw) if ext == ".json" else (yaml.safe_load(raw) or {})
+    if isinstance(obj, dict) and ("openapi" in obj or "swagger" in obj) and isinstance(obj.get("paths"), dict):
+        endpoints = []
+        for path, methods in obj["paths"].items():
+            if not isinstance(methods, dict):
+                continue
+            for m, op in methods.items():
+                if m.lower() not in ("get", "post", "put", "patch", "delete", "head", "options"):
+                    continue
+                if not isinstance(op, dict):
+                    continue
+                hdrs = [
+                    pr.get("name", "")
+                    for pr in (op.get("parameters") or [])
+                    if isinstance(pr, dict) and pr.get("in") == "header"
+                ]
+                endpoints.append({
+                    "method": m.upper(),
+                    "path": path,
+                    "summary": str(op.get("summary") or op.get("operationId") or ""),
+                    "tags": list(op.get("tags") or []),
+                    "headers": hdrs,
+                    "has_body": bool(op.get("requestBody")),
+                })
+        return {"name": name, "source": source, "filename": p.name, "kind": "openapi", "protocol": "http", "env": str(obj.get("env") or "").strip(), "title": str((obj.get("info") or {}).get("title") or name), "endpoints": endpoints}
+    items = obj.get("items") or [] if isinstance(obj, dict) else []
+    kind = _detect_items_kind(obj, source=source) if isinstance(obj, dict) else "items"
+    protocol = str((obj or {}).get("protocol") or "") if isinstance(obj, dict) else ""
+    env_tag = str((obj or {}).get("env") or "").strip() if isinstance(obj, dict) else ""
+    return {
+        "name": name,
+        "source": source,
+        "filename": p.name,
+        "kind": kind,
+        "protocol": protocol,
+        "env": env_tag,
+        "title": str((obj or {}).get("name") or name),
+        "items": items,
+    }
+
+
+def save_project_interface(
+    root_dir: Path,
+    project_id: str,
+    name: str,
+    data: dict[str, Any],
+    source: str = "root",
+) -> dict[str, Any]:
+    """保存或更新项目接口集条目与元数据（保留文件内原有扩展字段）。"""
+    if_dir = project_subdir(root_dir, project_id, "interfaces")
+    base = (if_dir / "configs") if source == "configs" else if_dir
+    base.mkdir(parents=True, exist_ok=True)
+    p = _find_interface_file(root_dir, project_id, name, source=source)
+    if p is None:
+        ext = ".yaml" if source == "configs" else ".json"
+        p = _safe_child(base, f"{name}{ext}")
+        existing: dict[str, Any] = {}
+    else:
+        ext = p.suffix.lower()
+        raw = p.read_text(encoding="utf-8-sig")
+        loaded = json.loads(raw) if ext == ".json" else (yaml.safe_load(raw) or {})
+        existing = loaded if isinstance(loaded, dict) else {}
+    if "openapi" in existing or "swagger" in existing:
+        raise ValueError("OpenAPI 规范文件请通过重新导入更新")
+    if "title" in data and str(data["title"]).strip():
+        existing["name"] = str(data["title"]).strip()
+    elif "name" not in existing:
+        existing["name"] = name
+    if "kind" in data and str(data["kind"]).strip():
+        existing["kind"] = str(data["kind"]).strip()
+    if "protocol" in data:
+        existing["protocol"] = str(data["protocol"] or "").strip()
+    if "env" in data:
+        env_v = str(data["env"] or "").strip()
+        if env_v:
+            existing["env"] = env_v
+        else:
+            existing.pop("env", None)
+    if "items" in data:
+        if not isinstance(data["items"], list):
+            raise ValueError("items 必须是数组")
+        existing["items"] = data["items"]
+        existing["count"] = len(data["items"])
+    existing["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if ext == ".json":
+        p.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        p.write_text(yaml.safe_dump(existing, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return load_project_interface(root_dir, project_id, name, source=source)
+
+
+def delete_project_interface(root_dir: Path, project_id: str, name: str, source: str = "root") -> bool:
+    p = _find_interface_file(root_dir, project_id, name, source=source)
+    if p is None:
+        return False
+    p.unlink()
+    return True

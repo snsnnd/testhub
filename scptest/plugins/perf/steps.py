@@ -35,14 +35,14 @@ class PerfHostMonitorStartStep(StepPlugin):
     action = "perf.host_monitor_start"
     group = "性能测试"
     label = "启动本机/上位机性能监控"
-    description = "在后台持续采样指定进程（如 MGDevConfiger.exe）的 CPU%、内存 RSS、线程、句柄、GDI/USER 对象与未响应状态。"
+    description = "在后台持续采样指定本机进程的 CPU%、内存 RSS、线程、句柄、GDI/USER 对象与未响应状态。"
     color = "#0ea5e9"
     lane = "monitor"
     params_schema = {
         "type": "object",
         "properties": {
             "name": {"type": "string", "title": "监控会话名", "default": "host_mon"},
-            "process_name": {"type": "string", "title": "进程名(如 MGDevConfiger.exe)", "default": "MGDevConfiger.exe"},
+            "process_name": {"type": "string", "title": "进程名（可选）", "default": ""},
             "pid": {"type": "integer", "title": "指定 PID(可选)", "default": 0},
             "interval_s": {"type": "number", "title": "采样间隔(秒)", "default": 0.5},
         },
@@ -178,11 +178,11 @@ class PerfSshMonitorStartStep(StepPlugin):
         "type": "object",
         "properties": {
             "name": {"type": "string", "title": "监控会话名", "default": "dev_mon"},
-            "host": {"type": "string", "title": "设备 IP", "default": "192.168.124.200"},
+            "host": {"type": "string", "title": "设备 IP", "default": ""},
             "username": {"type": "string", "title": "SSH 用户名", "default": ""},
             "password": {"type": "string", "title": "SSH 密码(建议走环境变量/vars)", "default": ""},
             "source_ip": {"type": "string", "title": "本机绑定源 IP(可选)", "default": ""},
-            "process_name": {"type": "string", "title": "目标进程名", "default": "MVP_Console"},
+            "process_name": {"type": "string", "title": "目标进程名", "default": ""},
             "interval_s": {"type": "number", "title": "采样间隔(秒)", "default": 2.0},
             "err_img_dir": {"type": "string", "title": "错图目录监控(可选)", "default": ""},
         },
@@ -197,7 +197,7 @@ class PerfSshMonitorStartStep(StepPlugin):
             user=str(params["username"]),
             password=str(params.get("password") or ""),
             source_ip=str(params.get("source_ip") or ""),
-            process_name=str(params.get("process_name") or "MVP_Console"),
+            process_name=str(params.get("process_name") or ""),
             interval_s=float(params.get("interval_s", 2.0)),
             err_img_dir=str(params.get("err_img_dir") or ""),
         )
@@ -311,21 +311,21 @@ class PerfSshMonitorStopStep(StepPlugin):
 class PerfDecodeBenchmarkStep(StepPlugin):
     action = "perf.decode_benchmark"
     group = "性能测试"
-    label = "定频读码性能压测（P50/P95/P99/吞吐/算法耗时）"
-    description = "按固定频率(rate_hz)触发 TCP 数据通道，采集端到端延迟、抖动、吞吐 FPS、漏拍次数与可选的 s4/s5 算法处理时间_us，直接生成趋势折线图与直方图。"
+    label = "定频读码性能压测（P50/P95/P99/吞吐/自定义参数采样）"
+    description = "按固定频率(rate_hz)触发 TCP 数据通道，采集端到端延迟、抖动、吞吐 FPS、漏拍次数与可选的设备属性耗时曲线，直接生成趋势折线图与直方图。"
     color = "#7c3aed"
     lane = "device"
     params_schema = {
         "type": "object",
         "properties": {
-            "host": {"type": "string", "title": "设备 IP", "default": "192.168.124.200"},
-            "data_port": {"type": "integer", "title": "数据通道端口", "default": 30002},
+            "host": {"type": "string", "title": "设备 IP（留空取已连接资源 host）", "default": ""},
+            "data_port": {"type": "integer", "title": "数据通道端口"},
             "source_ip": {"type": "string", "title": "本机绑定源 IP(可选)", "default": ""},
-            "tx_hex": {"type": "string", "title": "触发报文 Hex", "default": "16540d"},
+            "tx_hex": {"type": "string", "title": "触发报文 Hex", "default": ""},
             "count": {"type": "integer", "title": "总触发次数", "default": 30, "minimum": 1, "maximum": 5000},
             "rate_hz": {"type": "number", "title": "目标触发频率(Hz，0=背靠背最大速度)", "default": 0},
             "wait_s": {"type": "number", "title": "单次超时(秒)", "default": 4.0},
-            "sample_algo_us": {"type": "boolean", "title": "同时读取 s4/s5 处理时间_us(需已连 scp_reader 资源)", "default": False},
+            "sample_params": {"type": "array", "title": "随每次成功同步采样的参数名列表（如 组件名.属性名）", "items": {"type": "string"}, "default": []},
             "max_p95_ms": {"type": "number", "title": "最大允许 P95 延迟(ms，可选)"},
             "min_ok_rate_pct": {"type": "number", "title": "最小允许成功率(%)", "default": 95.0},
         },
@@ -333,27 +333,31 @@ class PerfDecodeBenchmarkStep(StepPlugin):
 
     def execute(self, ctx: Any, params: dict[str, Any]) -> StepResult:
         t0 = time.perf_counter()
-        host = str(params.get("host") or "192.168.124.200")
-        port = int(params.get("data_port", 30002))
+        host = str(params.get("host") or "").strip()
+        port = int(params.get("data_port") or 0)
+        if not (1 <= port <= 65535):
+            return StepResult(ok=False, passed=False, error="缺少有效 data_port 参数")
         src_ip = str(params.get("source_ip") or "")
-        tx = bytes.fromhex(str(params.get("tx_hex") or "16540d").replace(" ", ""))
+        tx = bytes.fromhex(str(params.get("tx_hex") or "").replace(" ", ""))
         count = max(1, int(params.get("count", 30)))
         rate_hz = max(0.0, float(params.get("rate_hz", 0)))
         period_s = (1.0 / rate_hz) if rate_hz > 0 else 0.0
         wait_s = max(0.2, float(params.get("wait_s", 4.0)))
-        sample_algo = bool(params.get("sample_algo_us", False))
+        sample_params = [str(p).strip() for p in (params.get("sample_params") or []) if str(p).strip()]
 
-        scp_res = None
-        if sample_algo and ctx is not None:
+        param_res = None
+        if ctx is not None:
             for obj in ctx.resources.values():
-                if hasattr(obj, "client") and hasattr(obj, "resolve"):
-                    scp_res = obj
-                    break
+                if not host and getattr(obj, "host", ""):
+                    host = str(getattr(obj, "host"))
+                if sample_params and param_res is None and hasattr(obj, "client") and hasattr(obj, "resolve"):
+                    param_res = obj
+        if not host:
+            return StepResult(ok=False, passed=False, error="未指定 host 且无已连接资源提供 host")
 
         rows: list[dict[str, Any]] = []
         lat_ok: list[float] = []
-        algo_s4: list[float] = []
-        algo_s5: list[float] = []
+        sampled_series: dict[str, list[float]] = {k: [] for k in sample_params}
         ok_cnt = nr_cnt = timeout_cnt = err_cnt = missed_ticks = 0
 
         bench_start = time.monotonic()
@@ -404,36 +408,33 @@ class PerfDecodeBenchmarkStep(StepPlugin):
             finally:
                 s.close()
 
-            s4_us = s5_us = None
-            if scp_res is not None and status == "ok":
-                try:
-                    c1, a1 = scp_res.resolve("s4.处理时间_us")
-                    c2, a2 = scp_res.resolve("s5.处理时间_us")
-                    v1 = scp_res.client.get_attr(c1, a1).get("value")
-                    v2 = scp_res.client.get_attr(c2, a2).get("value")
-                    if v1 not in (None, ""):
-                        s4_us = float(v1)
-                        algo_s4.append(s4_us)
-                    if v2 not in (None, ""):
-                        s5_us = float(v2)
-                        algo_s5.append(s5_us)
-                except Exception:
-                    pass
+            sampled_vals: dict[str, Any] = {}
+            if param_res is not None and status == "ok":
+                for pkey in sample_params:
+                    try:
+                        c1, a1 = param_res.resolve(pkey)
+                        v1 = param_res.client.get_attr(c1, a1).get("value")
+                        if v1 not in (None, ""):
+                            fv = float(v1)
+                            sampled_series[pkey].append(fv)
+                            sampled_vals[pkey] = fv
+                    except Exception:
+                        pass
 
-            rows.append({
+            row: dict[str, Any] = {
                 "seq": i, "t_s": ts_rel, "status": status, "latency_ms": ms,
-                "s4_us": s4_us if s4_us is not None else "",
-                "s5_us": s5_us if s5_us is not None else "",
                 "reply": raw_text[:80],
-            })
+            }
+            for pkey in sample_params:
+                row[pkey] = sampled_vals.get(pkey, "")
+            rows.append(row)
 
         elapsed_s = max(0.001, time.monotonic() - bench_start)
         total_done = len(rows)
         ok_rate = round(ok_cnt / max(1, total_done) * 100.0, 2)
         throughput_fps = round(ok_cnt / elapsed_s, 2)
         lat_st = summarize_series(lat_ok)
-        s4_st = summarize_series(algo_s4) if algo_s4 else None
-        s5_st = summarize_series(algo_s5) if algo_s5 else None
+        sampled_stats = {k: summarize_series(vs) for k, vs in sampled_series.items() if vs}
 
         errs: list[str] = []
         if params.get("max_p95_ms") not in (None, "") and lat_st["p95"] > float(params["max_p95_ms"]):
@@ -465,19 +466,19 @@ class PerfDecodeBenchmarkStep(StepPlugin):
                 "values": lat_ok,
                 "summary": f"min={lat_st['min']}ms · max={lat_st['max']}ms · P95={lat_st['p95']}ms · P99={lat_st['p99']}ms",
             })
-        if algo_s4 or algo_s5:
-            algo_series = []
-            if algo_s4:
-                algo_series.append({"name": "s4.处理时间(us)", "x": list(range(1, len(algo_s4) + 1)), "values": algo_s4, "color": "#059669"})
-            if algo_s5:
-                algo_series.append({"name": "s5.处理时间(us)", "x": list(range(1, len(algo_s5) + 1)), "values": algo_s5, "color": "#d97706"})
+        if sampled_stats:
+            palette = ["#059669", "#d97706", "#7c3aed", "#0284c7", "#dc2626"]
+            algo_series = [
+                {"name": k, "x": list(range(1, len(sampled_series[k]) + 1)), "values": sampled_series[k], "color": palette[idx % len(palette)]}
+                for idx, k in enumerate(sampled_stats.keys())
+            ]
             charts.append({
                 "type": "line",
-                "title": "设备内部算法处理耗时曲线 (us)",
-                "subtitle": "源自 s4/s5.处理时间_us",
-                "unit": "us",
+                "title": "设备内部采样参数趋势曲线",
+                "subtitle": ", ".join(sampled_stats.keys()),
+                "unit": "",
                 "series": algo_series,
-                "summary": f"s4 P95={s4_st['p95'] if s4_st else 0}us · s5 P95={s5_st['p95'] if s5_st else 0}us",
+                "summary": " · ".join(f"{k} P95={st['p95']}" for k, st in sampled_stats.items()),
             })
 
         summary = {

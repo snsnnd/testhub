@@ -1507,6 +1507,14 @@ class DesktopGetInputLockStatusStep(StepPlugin):
         return StepResult(ok=True, passed=True, actual=actual, output_var=st.get("locked", False), meta=st)
 
 
+PACK_META = {
+    "id": "desktop",
+    "name": "桌面 GUI 自动化",
+    "description": "Windows 原生桌面窗口、鼠标、键盘、截图和 DPI 感知自动化",
+    "order": 70,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_resource(DesktopResource)
     registry.register_step(DesktopListWindowsStep())

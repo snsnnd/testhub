@@ -353,10 +353,129 @@ function _friendlyLabel(k, spec) {
   return dict[k] || k;
 }
 
+function _upstreamNodesByDepth(curNode) {
+  if (!curNode || !ST.curFlow) return { ordered: [], directParents: [] };
+  const nodes = ST.curFlow.nodes || [];
+  const edges = ST.curFlow.edges || [];
+  const nodeMap = new Map(nodes.map(nd => [nd.id, nd]));
+  const revAdj = new Map();
+  edges.forEach(e => {
+    if (!e || !e.from || !e.to) return;
+    if (!revAdj.has(e.to)) revAdj.set(e.to, []);
+    revAdj.get(e.to).push(e.from);
+  });
+  const directIds = revAdj.get(curNode.id) || [];
+  const directParents = directIds.map(id => nodeMap.get(id)).filter(Boolean);
+  const visited = new Set([curNode.id]);
+  const queue = directIds.map(id => ({ id, depth: 1 }));
+  const ordered = [];
+  while (queue.length) {
+    const { id, depth } = queue.shift();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const nd = nodeMap.get(id);
+    if (nd) ordered.push({ node: nd, depth });
+    (revAdj.get(id) || []).forEach(pid => {
+      if (!visited.has(pid)) queue.push({ id: pid, depth: depth + 1 });
+    });
+  }
+  return { ordered, directParents };
+}
+
+function _collectAvailableVars(curNode) {
+  const primary = [];
+  const seenPrimary = new Set();
+  const pushPrimary = (name, source, desc) => {
+    const k = String(name || '').trim();
+    if (!k || seenPrimary.has(k)) return;
+    seenPrimary.add(k);
+    primary.push({ name: k, source: source || '', desc: desc || '' });
+  };
+
+  // 1. 仅沿着当前节点的上游连线收集前序变量（最近的排最前）
+  const { ordered, directParents } = _upstreamNodesByDepth(curNode);
+  ordered.forEach(({ node: nd, depth }) => {
+    const lbl = nd.label || nd.action || nd.id;
+    const tag = depth === 1 ? lbl : `${lbl}（第${depth}级上游）`;
+    if (nd.save_as) pushPrimary(nd.save_as, lbl, `来自「${tag}」输出变量`);
+    const np = nd.params || {};
+    if (nd.action === 'control.set_var' && np.name) pushPrimary(np.name, lbl, `由「${tag}」设定`);
+    if ((nd.action === 'control.loop' || nd.action === 'control.while') && np.var) pushPrimary(np.var, lbl, `循环变量（${tag}）`);
+    if (nd.action === 'control.for_each') {
+      pushPrimary(np.var || 'item', lbl, `遍历当前项（${tag}）`);
+      pushPrimary(np.index_var || 'index', lbl, `遍历序号（${tag}）`);
+    }
+  });
+  if (directParents.length === 1) {
+    const pLbl = directParents[0].label || directParents[0].action || directParents[0].id;
+    pushPrimary('last', pLbl, `上一个节点「${pLbl}」的返回值`);
+  } else if (directParents.length > 1) {
+    pushPrimary('last', '上游分支', '上一个执行完的分支节点返回值');
+  }
+  return primary;
+}
+
+function _nodeAcceptsVars(curNode, props) {
+  const propEntries = Object.entries(props || {});
+  if (propEntries.length) {
+    return propEntries.some(([, spec]) => {
+      if (!spec || typeof spec !== 'object') return true;
+      if (Array.isArray(spec.enum) && spec.enum.length) return false;
+      const t = String(spec.type || 'string');
+      return t === 'string' || t === 'object' || t === 'array' || !spec.type;
+    });
+  }
+  const p = curNode?.params || {};
+  return Object.values(p).some(v => typeof v === 'string' || (v !== null && typeof v === 'object'));
+}
+
+function _renderVarPickerHtml(curNode, props) {
+  if (!_nodeAcceptsVars(curNode, props)) return '';
+  const primary = _collectAvailableVars(curNode);
+  if (!primary.length) return '';
+  return `<details class="adv-details" style="margin-top:8px" open>
+    <summary style="font-size:11px">本节点上游可用变量（${primary.length}）</summary>
+    <div style="padding:6px 8px;display:flex;flex-direction:column;gap:4px">
+      ${primary.map(it => `<div class="between" style="gap:6px">
+        <button type="button" class="preset-chip mono" style="font-size:10.5px;padding:2px 6px" title="${esc(it.desc || it.name)}" onmousedown="event.preventDefault()" onclick="insertVarToken(${q(it.name)})">{{${esc(it.name)}}}</button>
+        <span class="muted" style="font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px" title="${esc(it.desc || it.source)}">← ${esc(it.source)}</span>
+      </div>`).join('')}
+    </div>
+  </details>`;
+}
+
+function insertVarToken(name) {
+  const token = `{{${name}}}`;
+  const inp = ST._lastInspInput;
+  if (inp && inp.isConnected && !inp.disabled && !inp.readOnly && (inp.tagName === 'TEXTAREA' || (inp.tagName === 'INPUT' && inp.type === 'text'))) {
+    const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : inp.value.length;
+    const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : inp.value.length;
+    inp.value = inp.value.slice(0, start) + token + inp.value.slice(end);
+    inp.focus();
+    const pos = start + token.length;
+    try { inp.setSelectionRange(pos, pos); } catch (e) {}
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    toast(`已插入 ${token}`);
+    return;
+  }
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(token).then(() => toast(`已复制 ${token}（先点击输入框再点标签可直接插入）`)).catch(() => toast(token));
+  } else {
+    toast(token);
+  }
+}
+
 function renderInspector() {
   const grid = document.getElementById('flowCanvasGrid');
   const el = document.getElementById('nodeInspector');
   if (!grid || !el) return;
+  if (!el.dataset.varTrackBound) {
+    el.dataset.varTrackBound = '1';
+    el.addEventListener('focusin', (ev) => {
+      const t = ev.target;
+      if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) ST._lastInspInput = t;
+    });
+  }
   const n = (ST.curFlow?.nodes || []).find(x => x.id === ST.selNodeId);
   grid.classList.toggle('with-inspector', Boolean(n));
   if (!n) { el.innerHTML = ''; setTimeout(renderEdges, 30); return; }
@@ -418,6 +537,7 @@ function renderInspector() {
 
       <div class="insp-section-title">参数配置</div>
       ${schemaHtml}
+      ${_renderVarPickerHtml(n, props)}
 
       <details class="adv-details" ${n.when || n.retry || n.timeout_s || n.save_as ? 'open' : ''}>
         <summary>高级配置</summary>

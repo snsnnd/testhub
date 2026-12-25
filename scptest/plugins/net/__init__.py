@@ -53,9 +53,9 @@ class NetTcpExchangeStep(StepPlugin):
         "type": "object",
         "properties": {
             "host": {"type": "string", "title": "目标 IP（留空取默认资源）", "default": ""},
-            "port": {"type": "integer", "title": "目标端口", "default": 30002},
+            "port": {"type": "integer", "title": "目标端口"},
             "source_ip": {"type": "string", "title": "绑定源网卡 IP（留空取默认资源）", "default": ""},
-            "payload": {"type": "string", "title": "发送内容（Hex 或文本）", "default": "16540D"},
+            "payload": {"type": "string", "title": "发送内容（Hex 或文本）", "default": ""},
             "format": {"type": "string", "title": "格式", "enum": ["hex", "text"], "default": "hex"},
             "repeat": {"type": "integer", "title": "同一连接连续发送次数（突发测试）", "default": 1},
             "wait_s": {"type": "number", "title": "等待接收超时(秒)", "default": 2.5},
@@ -500,6 +500,14 @@ class NetModbusExchangeStep(StepPlugin):
             measurements=[Metric(name="modbus_latency", value=round(dt, 2), unit="ms", passed=not errs)],
             meta={"tx_hex": frame.hex(), "rx_hex": resp.hex(), "transaction_id": tid, "unit_id": uid, "fc": fc},
         )
+
+
+PACK_META = {
+    "id": "net",
+    "name": "网络与协议",
+    "description": "TCP / UDP 原始报文收发、多通道监听与 Modbus 主从测试",
+    "order": 30,
+}
 
 
 def register(registry: PluginRegistry) -> None:

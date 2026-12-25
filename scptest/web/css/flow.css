@@ -60,11 +60,23 @@
 .atom-chip:hover { border-color: var(--ink); background: #fff; }
 
 .flow-item {
-  padding: 9px 11px; border-radius: var(--r-md); border: 1px solid transparent;
+  padding: 9px 11px; border-radius: var(--r-md); border: 1px solid transparent; border-left: 3px solid #cbd5e1;
   background: var(--surface-subtle); cursor: pointer; transition: all 0.12s;
 }
 .flow-item:hover { background: var(--surface-hover); border-color: var(--line); }
-.flow-item.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.flow-item.st-none { border-left-color: #cbd5e1; background: #fafaf9; }
+.flow-item.st-none .flow-item-title { color: #52525b; }
+.flow-item.st-pass { border-left-color: #16a34a; background: #f0fdf4; }
+.flow-item.st-fail { border-left-color: #dc2626; background: #fef2f2; }
+.flow-item.st-warn { border-left-color: #d97706; background: #fffbeb; }
+.flow-item.st-pass:hover { background: #dcfce7; }
+.flow-item.st-fail:hover { background: #fee2e2; }
+.flow-item.st-warn:hover { background: #fef3c7; }
+.flow-item.active { background: var(--ink); color: #fff; border-color: var(--ink); border-left-color: #71717a; }
+.flow-item.active .flow-item-title { color: #fff; }
+.flow-item.active.st-pass { border-left-color: #22c55e; }
+.flow-item.active.st-fail { border-left-color: #ef4444; }
+.flow-item.active.st-warn { border-left-color: #f59e0b; }
 .flow-item-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flow-item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flow-item.active .flow-item-sub { color: #d4d4d8; }

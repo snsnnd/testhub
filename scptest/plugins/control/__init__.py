@@ -440,6 +440,15 @@ class CompareLedgersStep(StepPlugin):
         )
 
 
+PACK_META = {
+    "id": "control",
+    "name": "控制与断言",
+    "description": "变量、断言、分支、循环、遍历、子流程与快照对比（内核基础能力）",
+    "locked": True,
+    "order": 1,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_step(SetVarStep())
     registry.register_step(SleepStep())

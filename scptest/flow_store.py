@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from .core import default_root_dir, project_subdir
+from .core import default_root_dir, normalize_graph, project_subdir
 
 ROOT_DIR = default_root_dir()
 
@@ -131,26 +131,72 @@ def _flow_path(fid: str, project_id: str) -> Path:
     return p
 
 
-def _infer_category(d: dict[str, Any], fid: str, name: str, tags: list[str]) -> str:
+DEFAULT_CATEGORY_ORDER: tuple[str, ...] = ()
+
+
+def _load_project_category_config(project_id: str) -> tuple[list[str], list[dict[str, Any]]]:
+    """从项目 project.yaml 读取分类顺序与可选自动归类规则（核心代码零业务关键词硬编码）。"""
+    try:
+        meta_path = flows_dir(project_id).parent / "project.yaml"
+        if not meta_path.is_file():
+            return [], []
+        meta = yaml.safe_load(meta_path.read_text(encoding="utf-8-sig")) or {}
+        cat_order = [str(x).strip() for x in (meta.get("category_order") or []) if str(x).strip()]
+        raw_rules = meta.get("category_rules") or []
+        rules = [r for r in raw_rules if isinstance(r, dict) and str(r.get("category") or "").strip()]
+        return cat_order, rules
+    except Exception:
+        return [], []
+
+
+load_project_category_config = _load_project_category_config
+
+
+def infer_category(
+    d: dict[str, Any],
+    fid: str = "",
+    name: str = "",
+    tags: list[str] | None = None,
+    rules: list[dict[str, Any]] | None = None,
+) -> str:
     explicit = str(d.get("category") or "").strip()
     if explicit:
         return explicit
-    hay = f"{fid} {name} {' '.join(tags)}".lower()
-    if any(k in hay for k in ("destructive", "isolation", "破坏", "隔离")):
-        return "破坏性隔离"
-    if any(k in hay for k in ("ui", "desktop", "上位机", "mgdev", "human")):
-        return "上位机 UI"
-    if any(k in hay for k in ("perf", "stress", "kpi", "bench", "压测", "性能")):
-        return "性能与压测"
-    if any(k in hay for k in ("persist", "reboot", "upgrade", "持久化", "重启", "升级")):
-        return "持久化与恢复"
-    if any(k in hay for k in ("fuzz", "dirty", "boundary", "torture", "脏", "边界", "异常")):
-        return "边界与异常"
-    if any(k in hay for k in ("interface", "modbus", "protocol", "framing", "接口", "协议", "控制命令")):
-        return "接口与协议"
-    if any(k in hay for k in ("e2e", "biz", "regex", "timing", "ledger", "业务", "时序", "组合", "正则", "五本账", "production")):
-        return "业务功能"
+    if not rules:
+        return "其他"
+    tag_list = [str(t) for t in (tags or d.get("tags") or []) if t]
+    hay = f"{fid} {name} {' '.join(tag_list)}".lower()
+    for rule in rules:
+        cat = str(rule.get("category") or "").strip()
+        if not cat:
+            continue
+        rx = str(rule.get("regex") or "").strip()
+        if rx and re.search(rx, hay, re.I):
+            return cat
+        kws = [str(k).strip().lower() for k in (rule.get("keywords") or []) if str(k).strip()]
+        if kws and any(k in hay for k in kws):
+            return cat
     return "其他"
+
+
+_infer_category = infer_category
+
+
+def _natural_sort_key(text: str) -> list[Any]:
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(text or ""))]
+
+
+def _parse_order(val: Any) -> int | None:
+    if val is None or val == "" or isinstance(val, bool):
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _load_project_category_order(project_id: str) -> list[str]:
+    return _load_project_category_config(project_id)[0]
 
 
 def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
@@ -158,6 +204,9 @@ def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
     if not fd.is_dir():
         return []
     ql = q.strip().lower()
+    cat_order, cat_rules = _load_project_category_config(project_id)
+    cat_rank = {c: i for i, c in enumerate(cat_order)}
+
     out: list[dict[str, Any]] = []
     for p in sorted(fd.glob("*.yaml")):
         try:
@@ -168,7 +217,7 @@ def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
         name = str(d.get("name") or fid)
         desc = str(d.get("description") or "")
         tags = [str(t) for t in (d.get("tags") or []) if t]
-        category = _infer_category(d, fid, name, tags)
+        category = infer_category(d, fid, name, tags, rules=cat_rules)
         if ql and ql not in f"{fid} {name} {desc} {category} {' '.join(tags)}".lower():
             continue
         nodes = d.get("nodes") or []
@@ -184,6 +233,7 @@ def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
             "name": name,
             "description": desc,
             "category": category,
+            "order": _parse_order(d.get("order")),
             "tags": tags,
             "destructive": is_destructive,
             "node_count": node_count,
@@ -191,6 +241,13 @@ def list_flows(q: str = "", project_id: str = "hub") -> list[dict[str, Any]]:
             "has_branch": has_branch,
             "updated_at": d.get("updated_at") or datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
         })
+    out.sort(key=lambda it: (
+        cat_rank.get(it["category"], len(cat_order)),
+        it["category"],
+        it["order"] if it["order"] is not None else 999999,
+        _natural_sort_key(it["name"]),
+        _natural_sort_key(it["id"]),
+    ))
     return out
 
 
@@ -205,15 +262,44 @@ def load_flow(fid: str, project_id: str = "hub") -> dict[str, Any]:
     d.setdefault("description", "")
     d.setdefault("mode", "once")
     d.setdefault("resources", {})
-    d.setdefault("nodes", [])
-    d.setdefault("edges", [])
+    nodes, edges = normalize_graph(d)
+    d["nodes"] = nodes
+    d["edges"] = edges
+    d.pop("steps", None)
     return d
+
+
+def _next_flow_order(project_id: str) -> int:
+    fd = flows_dir(project_id)
+    if not fd.is_dir():
+        return 1
+    files = list(fd.glob("*.yaml"))
+    explicit_orders: list[int] = []
+    for p in files:
+        try:
+            d = yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}
+            ord_v = _parse_order(d.get("order"))
+            if ord_v is not None:
+                explicit_orders.append(ord_v)
+        except Exception:
+            continue
+    return max(explicit_orders, default=len(files)) + 1
 
 
 def save_flow(data: dict[str, Any], project_id: str = "hub") -> dict[str, Any]:
     fd = flows_dir(project_id)
     fd.mkdir(parents=True, exist_ok=True)
     fid = _safe_id(str(data.get("id") or data.get("name") or "flow"))
+    fpath = _flow_path(fid, project_id)
+    existed = fpath.is_file()
+    old_order: int | None = None
+    if existed:
+        try:
+            old_data = yaml.safe_load(fpath.read_text(encoding="utf-8-sig")) or {}
+            old_order = _parse_order(old_data.get("order"))
+        except Exception:
+            old_order = None
+
     payload = dict(data)
     payload["id"] = fid
     payload["project_id"] = project_id
@@ -222,8 +308,21 @@ def save_flow(data: dict[str, Any], project_id: str = "hub") -> dict[str, Any]:
     payload.setdefault("resources", {})
     payload.setdefault("nodes", [])
     payload.setdefault("edges", [])
+    if payload.get("nodes"):
+        payload.pop("steps", None)
+
+    req_order = _parse_order(payload.get("order"))
+    if req_order is not None:
+        payload["order"] = req_order
+    elif not existed:
+        payload["order"] = _next_flow_order(project_id)
+    elif old_order is not None:
+        payload["order"] = old_order
+    else:
+        payload.pop("order", None)
+
     payload["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    _flow_path(fid, project_id).write_text(
+    fpath.write_text(
         yaml.safe_dump(payload, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
@@ -234,7 +333,27 @@ def delete_flow(fid: str, project_id: str = "hub") -> bool:
     p = _flow_path(fid, project_id)
     if not p.is_file():
         return False
+    deleted_order: int | None = None
+    try:
+        old_data = yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}
+        deleted_order = _parse_order(old_data.get("order"))
+    except Exception:
+        deleted_order = None
     p.unlink()
+    if deleted_order is not None:
+        fd = flows_dir(project_id)
+        for other in sorted(fd.glob("*.yaml")):
+            try:
+                od = yaml.safe_load(other.read_text(encoding="utf-8-sig")) or {}
+                cur_ord = _parse_order(od.get("order"))
+                if cur_ord is not None and cur_ord > deleted_order:
+                    od["order"] = cur_ord - 1
+                    other.write_text(
+                        yaml.safe_dump(od, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8",
+                    )
+            except Exception:
+                continue
     return True
 
 

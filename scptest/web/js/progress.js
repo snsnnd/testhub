@@ -12,11 +12,16 @@ function resetLiveVisuals() {
   ST.jobDoneInfo = null;
 }
 
+function _isJobFinished(mon = ST.jobMonitor) {
+  return Boolean(ST.liveFinished || mon?.finished);
+}
+
 function updateRunTimer() {
   const el = document.getElementById('runHudElapsed');
   if (!el) return;
   if (!ST.jobMonitor) { el.textContent = ''; return; }
-  const end = ST.liveFinished ? (ST.jobMonitor.finishedAt || Date.now()) : Date.now();
+  const finished = _isJobFinished(ST.jobMonitor);
+  const end = finished ? (ST.jobMonitor.finishedAt || Date.now()) : Date.now();
   const sec = Math.max(0, (end - (ST.liveStartedAt || end)) / 1000);
   el.textContent = `${sec.toFixed(1)}s`;
 }
@@ -42,7 +47,7 @@ function syncJobBadge() {
   const mon = ST.jobMonitor;
   if (!mon) { setJobUi(false, ''); return; }
   const done = ST.jobDoneInfo;
-  if (!ST.liveFinished) {
+  if (!_isJobFinished(mon)) {
     const running = Object.keys(ST.liveRunningNodes || {});
     const cur = running.length ? ST.liveNodeStatus[running[running.length - 1]] : null;
     const label = `运行中 ${ST.liveStepCount} 步${cur ? ' · ' + (cur.label || cur.action || '') : ''}`;
@@ -71,14 +76,15 @@ function renderRunProgressUi() {
     syncJobBadge();
     return;
   }
-  const running = !ST.liveFinished;
+  const finished = _isJobFinished(mon);
+  const running = !finished;
   const done = ST.jobDoneInfo;
   const flow = ST.curFlow && ST.curFlow.id === mon.planId ? ST.curFlow : null;
   const nodes = flow?.nodes || [];
   const visited = Object.keys(ST.liveVisitedNodes || {}).filter(id => nodes.some(n => n.id === id));
   const totalNodes = nodes.length;
   const doneNodes = visited.length;
-  const pct = totalNodes > 0 ? (ST.liveFinished ? 100 : Math.min(99, Math.round(doneNodes / totalNodes * 100))) : null;
+  const pct = totalNodes > 0 ? (finished ? 100 : Math.min(99, Math.round(doneNodes / totalNodes * 100))) : null;
   const doneStatus = String(done?.status || (done?.summary?.overall_passed ? 'passed' : 'finished')).toLowerCase();
   const passed = doneStatus === 'passed' || doneStatus === 'pass';
   const statusClass = running ? 'running' : (passed ? 'pass' : 'fail');
@@ -207,7 +213,7 @@ async function focusActiveRun() {
 }
 
 function dismissRunOverlay() {
-  if (ST.jobMonitor && !ST.liveFinished) { toast('任务仍在运行，请先停止'); return; }
+  if (ST.jobMonitor && !_isJobFinished(ST.jobMonitor)) { toast('任务仍在运行，请先停止'); return; }
   ST.jobMonitor = null;
   resetLiveVisuals();
   renderRunProgressUi();
@@ -496,7 +502,7 @@ async function runCurrentFlow() {
       planId: flowId,
       planName: flowName,
       mode: 'full',
-      autoReport: true,
+      autoReport: false,
     });
   } catch (e) {
     setJobUi(false, '');

@@ -5,8 +5,10 @@ function setReportFilter(rf) {
   renderReportList();
 }
 
-function reportStatusClass(summary) {
+function reportStatusClass(summary, runRec) {
+  if (runRec && runRec.status_class) return runRec.status_class;
   const s = summary || {};
+  if (s.status_class) return s.status_class;
   const st = String(s.status || (s.overall_passed ? 'passed' : 'failed')).toLowerCase();
   if (s.overall_passed === true && !s.teardown_failed) return 'pass';
   if (['cancelled', 'aborted', 'truncated'].includes(st)) return 'warn';
@@ -24,16 +26,10 @@ function setReportSearch(val) {
 }
 
 function _reportCategoryOf(r) {
-  const pid = String(r.manifest?.plan_id || r.manifest?.plan_name || r.run_id || '');
-  const matched = (ST.flows || []).find(f => f.id === pid || f.name === r.manifest?.plan_name || (r.run_id && String(r.run_id).includes(f.id)));
-  if (matched?.category) return matched.category;
-  const hay = `${pid} ${r.manifest?.plan_name || ''}`.toLowerCase();
-  if (/perf|stress|kpi|bench|压测|性能/.test(hay)) return '性能与压测';
-  if (/ui|desktop|mgdev|上位机/.test(hay)) return '上位机 UI';
-  if (/persist|reboot|upgrade|持久化|重启/.test(hay)) return '持久化与恢复';
-  if (/fuzz|dirty|boundary|torture|边界|脏/.test(hay)) return '边界与异常';
-  if (/modbus|interface|protocol|接口|协议/.test(hay)) return '接口与协议';
-  return '业务功能';
+  if (r?.category) return r.category;
+  const pid = String(r?.manifest?.plan_id || r?.manifest?.plan_name || r?.run_id || '');
+  const matched = (ST.flows || []).find(f => f.id === pid || f.name === r?.manifest?.plan_name);
+  return matched?.category || '其他';
 }
 
 async function loadReports() {
@@ -49,8 +45,11 @@ async function loadReports() {
   } catch (e) { rows = []; }
   if (reqId !== ST.reportReqSeq || targetPid !== ST.projectId) return;
   ST.reports = rows;
-  renderReportList();
-  if (ST.view === 'overview' && typeof renderOverview === 'function') renderOverview();
+  if (typeof syncEnvFiltersFromTopbar === 'function') syncEnvFiltersFromTopbar();
+  else {
+    renderReportList();
+    if (ST.view === 'overview' && typeof renderOverview === 'function') renderOverview();
+  }
 }
 
 function renderReportList() {
@@ -62,8 +61,10 @@ function renderReportList() {
     const cur = ST.reportCategory || 'all';
     catSel.innerHTML = `<option value="all">全部分类</option>` + cats.map(c => `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('');
   }
+  const envScope = ST.curEnv || '';
   const filtered = ST.reports.filter(r => {
-    const st = reportStatusClass(r.summary);
+    if (envScope && typeof _runMatchesEnvFilter === 'function' && !_runMatchesEnvFilter(r, envScope)) return false;
+    const st = reportStatusClass(r.summary, r);
     if (ST.reportFilter === 'pass' && st !== 'pass') return false;
     if (ST.reportFilter === 'fail' && st === 'pass') return false;
     if (ST.reportCategory && ST.reportCategory !== 'all' && _reportCategoryOf(r) !== ST.reportCategory) return false;
@@ -74,9 +75,9 @@ function renderReportList() {
     return true;
   });
   const cnt = document.getElementById('reportCountLabel');
-  if (cnt) cnt.textContent = `${filtered.length} / ${ST.reports.length}`;
+  if (cnt) cnt.textContent = envScope ? `${filtered.length} / ${ST.reports.length} · ${envScope}` : `${filtered.length} / ${ST.reports.length}`;
   listEl.innerHTML = filtered.map(r => {
-    const st = reportStatusClass(r.summary);
+    const st = reportStatusClass(r.summary, r);
     const label = st === 'pass' ? 'PASS' : (st === 'warn' ? 'WARN' : 'FAIL');
     const title = r.manifest?.plan_name || r.manifest?.profile_name || r.run_id;
     const cat = _reportCategoryOf(r);
@@ -111,6 +112,24 @@ async function openReport(runId) {
 function setReportTab(tab) {
   ST.reportTab = tab;
   if (ST.curReport) renderReportDetail(ST.curReport);
+}
+
+async function deleteReport(runId) {
+  if (!runId) return;
+  if (!window.confirm(`确认删除运行记录「${runId}」？删除后不可恢复，总览与汇总统计将自动重新计算。`)) return;
+  try {
+    await api(`/api/runs/${encodeURIComponent(runId)}?project_id=${encodeURIComponent(ST.projectId)}`, { method: 'DELETE' });
+    if (ST.curReport?.run_id === runId) {
+      ST.curReport = null;
+      const el = document.getElementById('reportDetail');
+      if (el) el.innerHTML = '<div class="empty-state">已删除该运行记录，请在左侧选择其他记录</div>';
+    }
+    await loadReports();
+    if (typeof renderOverview === 'function') renderOverview();
+    toast('已删除运行记录并刷新统计');
+  } catch (e) {
+    toast('删除失败: ' + e.message);
+  }
 }
 
 function extractReportCharts(steps, metrics) {
@@ -273,6 +292,9 @@ function renderReportDetail(rec) {
     ? `<a class="btn btn-sm" href="${esc(rec.report_html_url)}" target="_blank" style="text-decoration:none">打开离线 HTML ↗</a>`
     : '';
   const runId = rec.run_id || '';
+  const delBtn = runId
+    ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteReport(${q(runId)})">删除记录</button>`
+    : '';
 
   let bodyHtml = '';
   if (ST.reportTab === 'charts') {
@@ -290,7 +312,8 @@ function renderReportDetail(rec) {
   } else {
     bodyHtml = `<table class="data-table"><thead><tr><th>#</th><th>步骤 / 子用例</th><th>对照</th><th>期望</th><th>实际输出</th><th>状态</th><th>耗时</th><th>错误 / 附件</th></tr></thead><tbody>${steps.map((st, idx) => {
       const filesHtml = (st.saved_files || []).map(f => {
-        const href = runId ? `/api/runs/${encodeURIComponent(runId)}/files/${encodeURI(f)}?project_id=${encodeURIComponent(ST.projectId)}` : '#';
+        const href = (st.saved_file_urls && st.saved_file_urls[f])
+          || (runId ? `/api/runs/${encodeURIComponent(runId)}/files/${encodeURI(f)}?project_id=${encodeURIComponent(ST.projectId)}` : '#');
         const dispName = String(f).replace(/^files[\\/]/, '');
         const isImg = /\.(png|jpe?g|webp)$/i.test(String(f));
         const isJson = /\.json$/i.test(String(f));
@@ -344,7 +367,7 @@ function renderReportDetail(rec) {
   const tdAlert = s.teardown_failed
     ? `<div style="padding:10px 12px;margin-bottom:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#991b1b;font-size:12.5px"><b>⚠ 清理阶段 (teardown) 存在失败：</b>目标环境可能残留测试脏数据，请检查标记为 <code>teardown</code> 的步骤。</div>`
     : '';
-  const st = reportStatusClass(s);
+  const st = reportStatusClass(s, rec);
   const stBadge = String(s.status || (s.overall_passed ? 'passed' : 'failed')).toUpperCase();
   el.innerHTML = `
     <div class="between" style="margin-bottom:14px">
@@ -354,6 +377,7 @@ function renderReportDetail(rec) {
       </div>
       <div class="row">
         ${htmlBtn}
+        ${delBtn}
         <span class="badge-solid ${st}">${esc(stBadge)}</span>
         <span class="badge ${st === 'pass' ? 'pass' : (st === 'warn' ? 'warn' : 'fail')}">通过率 ${s.pass_rate ?? 0}%</span>
       </div>

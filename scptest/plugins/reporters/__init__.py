@@ -336,6 +336,15 @@ th{{color:#64748b;font-weight:500;font-size:11.5px}}.mono{{font-family:Consolas,
         return {"report_html": str(out)}
 
 
+PACK_META = {
+    "id": "reporters",
+    "name": "报告与复现包",
+    "description": "离线 HTML 报告、JSONL 步骤记录与 1:1 复现包归档（基础能力）",
+    "locked": True,
+    "order": 2,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_listener_factory("repro_bundle", ReproBundleListener)
     registry.register_listener_factory("html_report", HtmlReportListener)

@@ -17,17 +17,11 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-CAT_ORDER = ["接口与协议", "业务功能", "边界与异常", "持久化与恢复", "上位机 UI", "性能与压测", "破坏性隔离", "其他"]
+from ...core import classify_run_status
+from ...flow_store import DEFAULT_CATEGORY_ORDER
 
-
-def _status_cls(summary: dict[str, Any] | None) -> str:
-    s = summary or {}
-    st = str(s.get("status") or ("passed" if s.get("overall_passed") else "failed")).lower()
-    if s.get("overall_passed") is True and not s.get("teardown_failed"):
-        return "pass"
-    if st in ("cancelled", "aborted", "truncated"):
-        return "warn"
-    return "fail"
+CAT_ORDER = list(DEFAULT_CATEGORY_ORDER)
+_status_cls = classify_run_status
 
 
 def _trend_info(history: list[dict[str, Any]]) -> tuple[str, str]:
@@ -137,8 +131,11 @@ def _aggregate_project_data(
     for lst in hist_by_key.values():
         lst.sort(key=lambda x: x["ts"], reverse=True)
 
+    proj_cat_order = [str(x).strip() for x in (project.get("category_order") or []) if str(x).strip()]
+    eff_cat_order = list(dict.fromkeys(proj_cat_order + CAT_ORDER))
+
     def _cat_sort_key(c: str) -> tuple[int, str]:
-        return (CAT_ORDER.index(c), c) if c in CAT_ORDER else (99, c)
+        return (eff_cat_order.index(c), c) if c in eff_cat_order else (len(eff_cat_order), c)
 
     rows: list[dict[str, Any]] = []
     all_cases: list[dict[str, Any]] = []
@@ -403,13 +400,18 @@ def build_project_summary_html(
         )
 
     bug_map: dict[str, list[dict[str, Any]]] = {}
-    bug_re = re.compile(r"^(?:BUG|UI)-\d+$", re.I)
+    bug_re = re.compile(r"^([A-Za-z]+)-(\d+)$")
     for rec in rows:
         for tag in rec.get("tags") or []:
-            if bug_re.match(tag):
-                bug_map.setdefault(tag.upper(), []).append(rec)
+            if bug_re.match(str(tag)):
+                bug_map.setdefault(str(tag).upper(), []).append(rec)
     bug_rows_html = []
-    for bid in sorted(bug_map.keys(), key=lambda x: (0 if x.startswith("BUG-") else 1, int(x.split("-")[1]))):
+
+    def _defect_sort_key(bid: str) -> tuple[str, int]:
+        pref, num = bid.split("-", 1)
+        return (pref, int(num))
+
+    for bid in sorted(bug_map.keys(), key=_defect_sort_key):
         for rec in bug_map[bid]:
             lat = rec["latest"]
             if rec["destructive"] and rec["status"] == "none":

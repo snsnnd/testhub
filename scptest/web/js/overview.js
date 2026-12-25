@@ -20,7 +20,7 @@ function _buildFlowStatusMap(runs) {
     const pid = String(r.manifest?.plan_id || '').trim();
     const pname = String(r.manifest?.plan_name || '').trim();
     const ts = String(r.manifest?.started_at || r.run_id || '');
-    const entry = { ts, run: r, cls: reportStatusClass(r.summary) };
+    const entry = { ts, run: r, cls: reportStatusClass(r.summary, r) };
     const keys = Array.from(new Set([pid, pname].filter(Boolean)));
     for (const k of keys) {
       (histByFlow[k] = histByFlow[k] || []).push(entry);
@@ -98,18 +98,23 @@ function renderOverview() {
   const flows = Array.isArray(ST.flows) ? ST.flows : [];
   const allRuns = Array.isArray(ST.reports) ? ST.reports : [];
   const scopes = Array.from(new Set(allRuns.map(r => _runScopeLabel(r)))).sort();
-  if (ST.overviewEnv && ST.overviewEnv !== 'all' && !scopes.includes(ST.overviewEnv)) {
+  if (ST.overviewEnv && ST.overviewEnv !== 'all' && !scopes.includes(ST.overviewEnv) && !ST.curEnv) {
     ST.overviewEnv = 'all';
   }
   const envSel = document.getElementById('ovEnvFilter');
   if (envSel) {
-    envSel.innerHTML = `<option value="all">全部环境 (${allRuns.length})</option>` + scopes.map(sc => {
+    const opts = [`<option value="all">全部环境 (${allRuns.length})</option>`];
+    if (ST.overviewEnv && ST.overviewEnv !== 'all' && !scopes.includes(ST.overviewEnv)) {
+      opts.push(`<option value="${esc(ST.overviewEnv)}" selected>${esc(ST.overviewEnv)} (0)</option>`);
+    }
+    scopes.forEach(sc => {
       const cnt = allRuns.filter(r => _runScopeLabel(r) === sc).length;
-      return `<option value="${esc(sc)}" ${ST.overviewEnv === sc ? 'selected' : ''}>${esc(sc)} (${cnt})</option>`;
-    }).join('');
+      opts.push(`<option value="${esc(sc)}" ${ST.overviewEnv === sc ? 'selected' : ''}>${esc(sc)} (${cnt})</option>`);
+    });
+    envSel.innerHTML = opts.join('');
   }
   const runs = (ST.overviewEnv && ST.overviewEnv !== 'all')
-    ? allRuns.filter(r => _runScopeLabel(r) === ST.overviewEnv)
+    ? allRuns.filter(r => (typeof _runMatchesEnvFilter === 'function' ? _runMatchesEnvFilter(r, ST.overviewEnv) : _runScopeLabel(r) === ST.overviewEnv))
     : allRuns;
   if (!flows.length) {
     el.innerHTML = `<div class="empty-state">当前项目还没有任何测试流程，点击「流程编排」新建或导入。</div>`;

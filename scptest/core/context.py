@@ -81,8 +81,10 @@ class RunContext:
         cancel_token: CancelToken | None = None,
         on_progress: Callable[[dict[str, Any]], None] | None = None,
         strict_vars: bool = False,
+        env: str = "",
     ) -> None:
         self.run_id = run_id
+        self.env = str(env or "").strip()
         self.resources: dict[str, ResourcePlugin] = dict(resources or {})
         self.resource_locks: dict[str, threading.RLock] = {
             name: threading.RLock() for name in self.resources

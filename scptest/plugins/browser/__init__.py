@@ -211,6 +211,14 @@ class BrowserScreenshotStep(StepPlugin):
         )
 
 
+PACK_META = {
+    "id": "browser",
+    "name": "浏览器 E2E (Playwright)",
+    "description": "Web 页面跳转、输入、点击、断言与截图（需安装 Playwright）",
+    "order": 80,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_resource(BrowserResource)
     registry.register_step(BrowserGotoStep())

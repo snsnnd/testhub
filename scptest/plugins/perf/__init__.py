@@ -11,6 +11,13 @@
   - 零新增第三方依赖（复用已安装的 psutil 与标准库）。
   - 删除整个 scptest/plugins/perf/ 目录即可完整卸载。
 """
+PACK_META = {
+    "id": "perf",
+    "name": "性能测试",
+    "description": "延迟分位统计、定频压测、吞吐采样、SSH 资源监控与趋势曲线报告",
+    "order": 40,
+}
+
 from .steps import register
 
 __all__ = ["register"]

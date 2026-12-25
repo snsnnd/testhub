@@ -169,7 +169,7 @@ class SshDeviceMonitor:
         password: str,
         *,
         source_ip: str = "",
-        process_name: str = "MVP_Console",
+        process_name: str = "",
         interval_s: float = 2.0,
         err_img_dir: str = "",
     ) -> None:

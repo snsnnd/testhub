@@ -502,6 +502,14 @@ class OpenApiImporter(ImporterPlugin):
         return items
 
 
+PACK_META = {
+    "id": "http",
+    "name": "HTTP / REST 接口",
+    "description": "REST 请求、multipart 上传、SHA-256 校验、JSON Schema 与 OpenAPI 导入",
+    "order": 10,
+}
+
+
 def register(registry: PluginRegistry) -> None:
     registry.register_resource(HttpResource)
     registry.register_step(HttpRequestStep())

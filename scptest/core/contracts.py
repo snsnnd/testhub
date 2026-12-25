@@ -18,6 +18,17 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
+def classify_run_status(summary: dict[str, Any] | None) -> str:
+    """统一运行结果状态归类（pass / warn / fail），供后端 API、综合报告与 Web UI 共用。"""
+    s = summary or {}
+    st = str(s.get("status") or ("passed" if s.get("overall_passed") else "failed")).lower()
+    if s.get("overall_passed") is True and not s.get("teardown_failed"):
+        return "pass"
+    if st in ("cancelled", "aborted", "truncated"):
+        return "warn"
+    return "fail"
+
+
 @dataclass
 class EntityMeta:
     """协作平台预留元数据（单机模式使用默认值）。"""

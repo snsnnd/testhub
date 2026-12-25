@@ -86,7 +86,7 @@ def _is_template(val: Any) -> bool:
     return isinstance(val, str) and "{{" in val and "}}" in val
 
 
-def _normalize_graph(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def normalize_graph(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """统一将线性 steps 转换为 nodes + edges（容错缺失 action/id，由 validate_plan 报错）。"""
     if plan.get("nodes"):
         return list(plan["nodes"]), list(plan.get("edges") or [])
@@ -116,6 +116,9 @@ def _normalize_graph(plan: dict[str, Any]) -> tuple[list[dict[str, Any]], list[d
             edges.append({"from": prev_id, "to": nid, "port": "always"})
         prev_id = nid
     return nodes, edges
+
+
+_normalize_graph = normalize_graph
 
 
 def _detect_cycles(node_ids: list[str], out_edges: dict[str, dict[str, list[str]]]) -> list[str]:
@@ -522,6 +525,7 @@ class GenericEngine:
             cancel_token=tok,
             on_progress=on_progress,
             strict_vars=strict_vars,
+            env=str(env or "").strip(),
         )
 
         # ---- Phase 0: 静态预检（无需连接外部资源） ----
@@ -580,10 +584,31 @@ class GenericEngine:
 
                 identities = {name: r.identity() for name, r in active_resources.items()}
                 manifest["resources"] = identities
+
+                def _snap_resource(res_obj: ResourcePlugin) -> dict[str, Any]:
+                    had_attr = hasattr(res_obj, "_cancel_token")
+                    old_tok = getattr(res_obj, "_cancel_token", None)
+                    try:
+                        setattr(res_obj, "_cancel_token", tok)
+                        return res_obj.snapshot()
+                    finally:
+                        if had_attr:
+                            setattr(res_obj, "_cancel_token", old_tok)
+                        else:
+                            try:
+                                delattr(res_obj, "_cancel_token")
+                            except Exception:
+                                pass
+
                 before_snaps = {}
                 for name, r in active_resources.items():
+                    if stop_event is not None and stop_event.is_set() and not tok.cancelled:
+                        tok.cancel("stop_event")
+                    if tok.cancelled:
+                        extra["cancelled"] = True
+                        break
                     try:
-                        before_snaps[name] = r.snapshot()
+                        before_snaps[name] = _snap_resource(r)
                     except Exception as exc:
                         ctx.log(name, f"[kernel] pre-run snapshot 异常: {exc}")
                         before_snaps[name] = {}
@@ -593,20 +618,26 @@ class GenericEngine:
                 started = True
 
                 # ---- Phase 1-3: 执行主计划（setup / body / teardown） ----
-                plan_recs, p_stop, p_trunc, p_cancel = self._exec_plan_body(
-                    ctx,
-                    plan,
-                    branch="",
-                    start_no=1,
-                    max_steps=max_steps,
-                    default_on_error=default_on_error,
-                    subflows=subflows,
-                    call_depth=0,
-                    stop_event=stop_event,
-                    root_dir=root_dir,
-                    allow_external_dataset=allow_ext_ds,
-                    extra_out=extra,
-                )
+                if tok.cancelled or (stop_event is not None and stop_event.is_set()):
+                    if not tok.cancelled:
+                        tok.cancel("stop_event")
+                    extra["cancelled"] = True
+                    plan_recs, p_stop, p_trunc, p_cancel = [], False, False, True
+                else:
+                    plan_recs, p_stop, p_trunc, p_cancel = self._exec_plan_body(
+                        ctx,
+                        plan,
+                        branch="",
+                        start_no=1,
+                        max_steps=max_steps,
+                        default_on_error=default_on_error,
+                        subflows=subflows,
+                        call_depth=0,
+                        stop_event=stop_event,
+                        root_dir=root_dir,
+                        allow_external_dataset=allow_ext_ds,
+                        extra_out=extra,
+                    )
                 records.extend(plan_recs)
                 extra["aborted"] = extra["aborted"] or p_stop
                 extra["truncated"] = extra["truncated"] or p_trunc
@@ -620,15 +651,19 @@ class GenericEngine:
                         ctx.log(name, f"[kernel] drain_logs 异常: {exc}")
 
                 after_snaps: dict[str, dict[str, Any]] = {}
-                for name, r in active_resources.items():
-                    try:
-                        after_snaps[name] = r.snapshot()
-                    except Exception as exc:
-                        ctx.log(name, f"[kernel] post-run snapshot 异常: {exc}")
-                        after_snaps[name] = before_snaps.get(name) or {}
-                for name in sorted(set(before_snaps.keys()) | set(after_snaps.keys())):
-                    for d in _diff_snapshots(before_snaps.get(name) or {}, after_snaps.get(name) or {}):
-                        diff.append({"resource": name, **d})
+                if not extra["cancelled"]:
+                    for name, r in active_resources.items():
+                        if tok.cancelled:
+                            extra["cancelled"] = True
+                            break
+                        try:
+                            after_snaps[name] = _snap_resource(r)
+                        except Exception as exc:
+                            ctx.log(name, f"[kernel] post-run snapshot 异常: {exc}")
+                            after_snaps[name] = before_snaps.get(name) or {}
+                    for name in sorted(set(before_snaps.keys()) | set(after_snaps.keys())):
+                        for d in _diff_snapshots(before_snaps.get(name) or {}, after_snaps.get(name) or {}):
+                            diff.append({"resource": name, **d})
 
         except Exception as exc:
             if not started:

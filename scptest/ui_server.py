@@ -28,6 +28,7 @@ from .core import (
     default_root_dir,
     delete_env,
     delete_project,
+    delete_project_interface,
     find_plan_template_vars,
     get_default_registry,
     list_envs,
@@ -40,6 +41,7 @@ from .core import (
     project_subdir,
     save_env,
     save_project,
+    save_project_interface,
 )
 from .core.storage import _safe_child
 from .plugins.reporters import HtmlReportListener, ReproBundleListener
@@ -62,7 +64,7 @@ class RunPlanReq(BaseModel):
 class RunIfReq(BaseModel):
     config_name: str
     categories: list[str] | None = None
-    ip: str = "192.168.124.200"
+    ip: str = ""
     port: int = 18066
     source_ip: str = ""
 
@@ -221,8 +223,27 @@ def api_project_interface_detail(project_id: str, name: str, source: str = "root
         raise HTTPException(400, str(e))
 
 
+@app.put("/api/projects/{project_id}/interfaces/{name}")
+def api_project_interface_save(project_id: str, name: str, data: dict[str, Any], source: str = "root"):
+    try:
+        return save_project_interface(_root(), project_id, name, data, source=source)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/projects/{project_id}/interfaces/{name}")
+def api_project_interface_delete(project_id: str, name: str, source: str = "root"):
+    try:
+        ok = delete_project_interface(_root(), project_id, name, source=source)
+        if not ok:
+            raise HTTPException(404, f"接口定义不存在: {name}")
+        return {"ok": True}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/projects/{project_id}/interfaces/import")
-async def api_project_interface_import(project_id: str, file: UploadFile = File(...), name: str = ""):
+async def api_project_interface_import(project_id: str, file: UploadFile = File(...), name: str = "", env: str = ""):
     raw = await file.read()
     fname = file.filename or "spec.json"
     if_dir = project_subdir(_root(), project_id, "interfaces")
@@ -235,8 +256,22 @@ async def api_project_interface_import(project_id: str, file: UploadFile = File(
         target = _safe_child(if_dir, f"{stem}{ext}")
     except ValueError as e:
         raise HTTPException(400, str(e))
-    target.write_bytes(raw)
-    return {"ok": True, "name": stem, "filename": target.name}
+    env_tag = str(env or "").strip()
+    if env_tag:
+        try:
+            import yaml as _yaml
+            obj = json.loads(raw.decode("utf-8-sig")) if ext == ".json" else (_yaml.safe_load(raw.decode("utf-8-sig")) or {})
+            if isinstance(obj, dict):
+                obj["env"] = env_tag
+                out_text = json.dumps(obj, ensure_ascii=False, indent=2) if ext == ".json" else _yaml.safe_dump(obj, allow_unicode=True, sort_keys=False)
+                target.write_text(out_text, encoding="utf-8")
+            else:
+                target.write_bytes(raw)
+        except Exception:
+            target.write_bytes(raw)
+    else:
+        target.write_bytes(raw)
+    return {"ok": True, "name": stem, "filename": target.name, "env": env_tag}
 
 
 @app.post("/api/openapi/draft")
@@ -485,7 +520,24 @@ def api_project_summary_report(project_id: str, download: int = 0, env: str = ""
 @app.get("/api/runs")
 def api_list_runs(project_id: str = "hub"):
     st = LocalFileStorage(_root())
-    return st.list_runs(project_id=project_id)
+    runs = st.list_runs(project_id=project_id)
+    flows = flow_store.list_flows(project_id=project_id)
+    _, cat_rules = flow_store.load_project_category_config(project_id)
+    by_id = {str(f.get("id") or ""): f for f in flows}
+    by_name = {str(f.get("name") or ""): f for f in flows}
+    from .core import classify_run_status
+    for r in runs:
+        m = r.get("manifest") if isinstance(r.get("manifest"), dict) else {}
+        fid = str(m.get("plan_id") or "")
+        fname = str(m.get("plan_name") or "")
+        matched = by_id.get(fid) or by_name.get(fname)
+        if matched and matched.get("category"):
+            cat = str(matched["category"])
+        else:
+            cat = flow_store.infer_category(m, fid=fid or str(r.get("run_id") or ""), name=fname, tags=m.get("tags") or [], rules=cat_rules)
+        r["category"] = cat
+        r["status_class"] = classify_run_status(r.get("summary"))
+    return runs
 
 
 @app.get("/api/runs/{run_id}")
@@ -515,12 +567,27 @@ def api_get_run(run_id: str, project_id: str = "hub"):
                     continue
         return rows
 
+    from urllib.parse import quote as _q
+    from .core import classify_run_status
+    manifest = _rj("manifest.json", {})
+    summary = _rj("summary.json", {})
+    steps = _rjl("steps.jsonl")
+    for srow in steps:
+        sfiles = srow.get("saved_files") or []
+        if sfiles:
+            srow["saved_file_urls"] = {
+                str(f): f"/api/runs/{_q(run_id, safe='')}/files/{_q(str(f).replace(chr(92), '/'), safe='/')}?project_id={_q(project_id, safe='')}"
+                for f in sfiles
+            }
+    _, cat_rules = flow_store.load_project_category_config(project_id)
     return {
         "run_id": run_id,
         "project_id": project_id,
-        "manifest": _rj("manifest.json", {}),
-        "summary": _rj("summary.json", {}),
-        "steps": _rjl("steps.jsonl"),
+        "manifest": manifest,
+        "summary": summary,
+        "status_class": classify_run_status(summary),
+        "category": flow_store.infer_category(manifest, fid=str(manifest.get("plan_id") or run_id), name=str(manifest.get("plan_name") or ""), rules=cat_rules),
+        "steps": steps,
         "metrics": _rjl("metrics.jsonl"),
         "diff": _rj("config_diff.json", []),
         "extra": _rj("extra_data.json", {}),
@@ -695,7 +762,9 @@ def api_flow_run(req: RunFlowReq):
 
 # ---- 7. 可选硬件插件抓图辅助（需安装 testhub-plugin-scp） ----
 @app.get("/api/device/image")
-def api_device_image(ip: str, port: int = 18066, source_ip: str = "", inspector: str = "图像检测器-4"):
+def api_device_image(ip: str, port: int = 18066, source_ip: str = "", inspector: str = ""):
+    if not inspector:
+        raise HTTPException(400, "缺少 inspector 参数（图像检测器组件名）")
     import tempfile
     try:
         from testhub_plugin_scp.protocol import SCPClient

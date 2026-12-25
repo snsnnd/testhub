@@ -11,16 +11,18 @@ from .contracts import (
     ResultListener,
     StepPlugin,
     StepResult,
+    classify_run_status,
 )
-from .engine import GenericEngine
+from .engine import GenericEngine, normalize_graph
 from .expr import check_expr_syntax, safe_eval_expr
 from .jobs import JobManager
 from .projects import (
-    PLUGIN_PACKS,
     annotate_plugins_meta,
     delete_env,
     delete_project,
+    delete_project_interface,
     find_plan_template_vars,
+    get_plugin_packs,
     list_envs,
     list_project_interfaces,
     list_projects,
@@ -33,6 +35,7 @@ from .projects import (
     project_subdir,
     save_env,
     save_project,
+    save_project_interface,
 )
 from .registry import PluginRegistry, get_default_registry
 from .storage import LocalFileStorage, StorageBackend
@@ -46,7 +49,6 @@ __all__ = [
     "JobManager",
     "LocalFileStorage",
     "Metric",
-    "PLUGIN_PACKS",
     "PluginRegistry",
     "ResourcePlugin",
     "ResultListener",
@@ -56,12 +58,15 @@ __all__ = [
     "StorageBackend",
     "annotate_plugins_meta",
     "check_expr_syntax",
+    "classify_run_status",
     "default_root_dir",
     "delete_env",
     "delete_project",
+    "delete_project_interface",
     "eval_condition",
     "find_plan_template_vars",
     "get_default_registry",
+    "get_plugin_packs",
     "list_envs",
     "list_project_interfaces",
     "list_projects",
@@ -69,6 +74,7 @@ __all__ = [
     "load_project",
     "load_project_interface",
     "normalize_enabled_plugins",
+    "normalize_graph",
     "plan_used_packs",
     "project_dir",
     "project_subdir",
@@ -77,5 +83,6 @@ __all__ = [
     "safe_eval_expr",
     "save_env",
     "save_project",
+    "save_project_interface",
     "validate_params",
 ]

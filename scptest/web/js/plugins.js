@@ -66,9 +66,8 @@ async function togglePack(packId, checked) {
   } catch (e) { toast('保存插件开关失败: ' + e.message); }
 }
 
-function setPluginFilter(cat) {
-  ST.pluginFilter = cat;
-  document.querySelectorAll('#pluginFilterBar .pill-tab').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+function setPluginFilter(packId) {
+  ST.pluginFilter = packId || 'all';
   renderPluginsView();
 }
 
@@ -81,18 +80,33 @@ function renderPluginsView() {
   const projLabel = document.getElementById('pluginProjLabel');
   if (projLabel) projLabel.textContent = ST.project ? `${ST.project.name} (${ST.projectId})` : '—';
 
+  const validFilters = new Set(['all', ...packs.map(p => p.id)]);
+  if (!validFilters.has(ST.pluginFilter)) ST.pluginFilter = 'all';
+
+  const fBar = document.getElementById('pluginFilterBar');
+  if (fBar) {
+    const shortName = (p) => {
+      if (p.id === 'control') return '基础控制';
+      if (p.id === 'reporters') return '报告';
+      return p.name.split(' / ')[0];
+    };
+    fBar.innerHTML = `<button class="pill-tab ${ST.pluginFilter === 'all' ? 'active' : ''}" data-cat="all" onclick="setPluginFilter('all')">全部</button>`
+      + packs.map(p => `<button class="pill-tab ${ST.pluginFilter === p.id ? 'active' : ''}" data-cat="${esc(p.id)}" onclick="setPluginFilter(${q(p.id)})">${esc(shortName(p))}</button>`).join('');
+  }
+
   const packEl = document.getElementById('pluginPackGrid');
   if (packEl) {
     packEl.innerHTML = packs.map(p => {
       const cnt = packComponentCount(p);
       const meta = [cnt.steps && `${cnt.steps} 步骤`, cnt.res && `${cnt.res} 资源`, cnt.imp && `${cnt.imp} 导入器`, cnt.lis && `${cnt.lis} 监听器`].filter(Boolean).join(' · ') || '基础能力';
-      return `<div class="pack-card ${p.enabled ? '' : 'off'}">
+      const isSel = ST.pluginFilter === p.id;
+      return `<div class="pack-card ${p.enabled ? '' : 'off'}" style="cursor:pointer;${isSel ? 'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)' : ''}" onclick="setPluginFilter(${q(isSel ? 'all' : p.id)})">
         <div class="between" style="align-items:flex-start">
           <div style="min-width:0">
             <div class="plugin-name">${esc(p.name)} ${p.locked ? '<span class="badge" style="font-size:9.5px;padding:0 5px">锁定</span>' : ''}</div>
             <div class="mono muted" style="font-size:10.5px;margin-top:2px">${esc(p.id)}</div>
           </div>
-          <label class="switch-toggle" title="${p.locked ? '基础插件包不可关闭' : '启用/停用该插件包'}">
+          <label class="switch-toggle" title="${p.locked ? '基础插件包不可关闭' : '启用/停用该插件包'}" onclick="event.stopPropagation()">
             <input type="checkbox" ${p.enabled ? 'checked' : ''} ${p.locked ? 'disabled' : ''} onchange="togglePack(${q(p.id)}, this.checked)" />
             <span class="switch-slider"></span>
           </label>
@@ -105,56 +119,53 @@ function renderPluginsView() {
 
   const cards = [];
   const f = ST.pluginFilter;
-  if (f === 'all' || f === 'steps') {
-    steps.forEach(s => {
-      const props = Object.entries(s.params_schema?.properties || {});
-      cards.push(`<div class="plugin-card ${s.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('step', ${q(s.action)})">
-        <div class="plugin-card-head">
-          <div class="plugin-name"><span class="dot" style="background:${s.color || '#18181b'}"></span>${esc(s.label || s.action)}</div>
-          <span class="badge">${esc(s.group || '步骤')}</span>
-        </div>
-        <div class="mono muted" style="font-size:11px">${esc(s.action)}</div>
-        <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">${esc(s.description || '')}</div>
-        <div class="plugin-schema-list">${props.slice(0, 6).map(([k]) => `<span class="param-pill">${esc(k)}</span>`).join('') || '<span class="muted" style="font-size:11px">无参数</span>'}${props.length > 6 ? `<span class="param-pill">+${props.length - 6}</span>` : ''}</div>
-        ${s.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
-      </div>`);
-    });
-  }
-  if (f === 'all' || f === 'resources') {
-    resources.forEach(r => {
-      cards.push(`<div class="plugin-card ${r.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('resource', ${q(r.resource_type)})">
-        <div class="plugin-card-head"><div class="plugin-name">${esc(r.display_name || r.resource_type)}</div><span class="badge info">资源驱动</span></div>
-        <div class="mono muted" style="font-size:11px">${esc(r.resource_type)}${r.exclusive ? ' · exclusive' : ''}</div>
-        <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">${esc(r.description || '')}</div>
-        ${r.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
-      </div>`);
-    });
-  }
-  if (f === 'all' || f === 'importers') {
-    importers.forEach(im => cards.push(`<div class="plugin-card ${im.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('importer', ${q(im.importer_id)})">
-      <div class="plugin-card-head"><div class="plugin-name">${esc(im.display_name || im.importer_id)}</div><span class="badge warn">导入器</span></div>
-      <div class="mono muted" style="font-size:11px">${esc(im.importer_id)} · ${esc((im.extensions || []).join(' '))}</div>
-      ${im.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
-    </div>`));
-  }
-  if (f === 'all' || f === 'listeners') {
-    listeners.forEach(lid => {
-      const pack = packs.find(p => (p.listener_ids || []).includes(lid));
-      const disabled = pack ? !pack.enabled : false;
-      cards.push(`<div class="plugin-card ${disabled ? 'disabled' : ''}" onclick="openPluginDrawer('listener', ${q(lid)})">
-        <div class="plugin-card-head"><div class="plugin-name">${esc(lid)}</div><span class="badge pass">监听器</span></div>
-        <div style="font-size:11.5px;color:var(--ink-2)">订阅内核生命周期事件并输出产物</div>
-        ${disabled ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
-      </div>`);
-    });
-  }
+  const activePack = f === 'all' ? null : packs.find(p => p.id === f);
+  const matchStep = (s) => !activePack || (activePack.step_prefixes || []).some(pref => String(s.action || '').startsWith(pref));
+  const matchRes = (r) => !activePack || (activePack.resource_types || []).includes(r.resource_type);
+  const matchImp = (im) => !activePack || (activePack.importer_ids || []).includes(im.importer_id);
+  const matchLis = (lid) => !activePack || (activePack.listener_ids || []).includes(lid);
+
+  steps.filter(matchStep).forEach(s => {
+    const props = Object.entries(s.params_schema?.properties || {});
+    cards.push(`<div class="plugin-card ${s.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('step', ${q(s.action)})">
+      <div class="plugin-card-head">
+        <div class="plugin-name"><span class="dot" style="background:${s.color || '#18181b'}"></span>${esc(s.label || s.action)}</div>
+        <span class="badge">${esc(s.group || '步骤')}</span>
+      </div>
+      <div class="mono muted" style="font-size:11px">${esc(s.action)}</div>
+      <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">${esc(s.description || '')}</div>
+      <div class="plugin-schema-list">${props.slice(0, 6).map(([k]) => `<span class="param-pill">${esc(k)}</span>`).join('') || '<span class="muted" style="font-size:11px">无参数</span>'}${props.length > 6 ? `<span class="param-pill">+${props.length - 6}</span>` : ''}</div>
+      ${s.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
+    </div>`);
+  });
+  resources.filter(matchRes).forEach(r => {
+    cards.push(`<div class="plugin-card ${r.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('resource', ${q(r.resource_type)})">
+      <div class="plugin-card-head"><div class="plugin-name">${esc(r.display_name || r.resource_type)}</div><span class="badge info">资源驱动</span></div>
+      <div class="mono muted" style="font-size:11px">${esc(r.resource_type)}${r.exclusive ? ' · exclusive' : ''}</div>
+      <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45">${esc(r.description || '')}</div>
+      ${r.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
+    </div>`);
+  });
+  importers.filter(matchImp).forEach(im => cards.push(`<div class="plugin-card ${im.enabled === false ? 'disabled' : ''}" onclick="openPluginDrawer('importer', ${q(im.importer_id)})">
+    <div class="plugin-card-head"><div class="plugin-name">${esc(im.display_name || im.importer_id)}</div><span class="badge warn">导入器</span></div>
+    <div class="mono muted" style="font-size:11px">${esc(im.importer_id)} · ${esc((im.extensions || []).join(' '))}</div>
+    ${im.enabled === false ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
+  </div>`));
+  listeners.filter(matchLis).forEach(lid => {
+    const pack = packs.find(p => (p.listener_ids || []).includes(lid));
+    const disabled = pack ? !pack.enabled : false;
+    cards.push(`<div class="plugin-card ${disabled ? 'disabled' : ''}" onclick="openPluginDrawer('listener', ${q(lid)})">
+      <div class="plugin-card-head"><div class="plugin-name">${esc(lid)}</div><span class="badge pass">监听器</span></div>
+      <div style="font-size:11.5px;color:var(--ink-2)">订阅内核生命周期事件并输出产物</div>
+      ${disabled ? '<span class="badge warn" style="align-self:flex-start">当前项目未启用</span>' : ''}
+    </div>`);
+  });
   const grid = document.getElementById('pluginGrid');
   if (grid) grid.innerHTML = cards.join('') || '<div class="empty-state">当前筛选条件下暂无组件</div>';
   const cnt = document.getElementById('pluginComponentCount');
   if (cnt) {
     const allCount = steps.length + resources.length + importers.length + listeners.length;
-    const enabledCount = steps.filter(x => x.enabled !== false).length + resources.filter(x => x.enabled !== false).length + importers.filter(x => x.enabled !== false).length + listeners.filter(lid => { const p = packs.find(pp => (pp.listener_ids || []).includes(lid)); return !p || p.enabled; }).length;
-    cnt.textContent = `共 ${allCount} 个组件（已启用 ${enabledCount} 个）`;
+    cnt.textContent = f === 'all' ? `共 ${allCount} 个组件` : `当前显示 ${cards.length} / 共 ${allCount} 个组件`;
   }
 }
 

@@ -33,6 +33,7 @@ class PluginRegistry:
         self._resources: dict[str, Type[ResourcePlugin]] = {}
         self._importers: dict[str, ImporterPlugin] = {}
         self._listeners: dict[str, Callable[[], ResultListener]] = {}
+        self._packs: dict[str, dict[str, Any]] = {}
         self._loaded_packages: set[str] = set()
         self._loaded_ep_groups: set[str] = set()
         self._load_errors: list[dict[str, str]] = []
@@ -58,6 +59,53 @@ class PluginRegistry:
     def register_listener_factory(self, listener_id: str, factory: Callable[[], ResultListener]) -> None:
         with self._lock:
             self._listeners[listener_id] = factory
+
+    def register_pack(self, meta: dict[str, Any]) -> None:
+        """注册或合并插件包元数据（供项目级插件开关与分类筛选动态使用）。"""
+        pid = str(meta.get("id") or "").strip()
+        if not pid:
+            raise ValueError("register_pack 缺少 id")
+        with self._lock:
+            cur = self._packs.get(pid)
+            if cur is None:
+                self._packs[pid] = {
+                    "id": pid,
+                    "name": str(meta.get("name") or pid),
+                    "description": str(meta.get("description") or ""),
+                    "locked": bool(meta.get("locked", False)),
+                    "order": int(meta.get("order", 100)),
+                    "step_prefixes": list(dict.fromkeys(str(x) for x in (meta.get("step_prefixes") or []) if x)),
+                    "resource_types": list(dict.fromkeys(str(x) for x in (meta.get("resource_types") or []) if x)),
+                    "importer_ids": list(dict.fromkeys(str(x) for x in (meta.get("importer_ids") or []) if x)),
+                    "listener_ids": list(dict.fromkeys(str(x) for x in (meta.get("listener_ids") or []) if x)),
+                }
+            else:
+                if meta.get("name") and cur["name"] == pid:
+                    cur["name"] = str(meta["name"])
+                if meta.get("description") and not cur["description"]:
+                    cur["description"] = str(meta["description"])
+                if meta.get("locked"):
+                    cur["locked"] = True
+                if "order" in meta and cur["order"] == 100:
+                    cur["order"] = int(meta["order"])
+                for k in ("step_prefixes", "resource_types", "importer_ids", "listener_ids"):
+                    merged = list(dict.fromkeys(list(cur[k]) + [str(x) for x in (meta.get(k) or []) if x]))
+                    cur[k] = merged
+
+    def list_packs(self) -> list[dict[str, Any]]:
+        with self._lock:
+            items = [
+                {
+                    **p,
+                    "step_prefixes": list(p["step_prefixes"]),
+                    "resource_types": list(p["resource_types"]),
+                    "importer_ids": list(p["importer_ids"]),
+                    "listener_ids": list(p["listener_ids"]),
+                }
+                for p in self._packs.values()
+            ]
+        items.sort(key=lambda x: (int(x.get("order", 100)), str(x.get("id", ""))))
+        return items
 
     # ---- 查询接口 ----
     def get_step(self, action: str) -> StepPlugin:
@@ -173,8 +221,45 @@ class PluginRegistry:
                     for imp in self._importers.values()
                 ],
                 "listeners": list(self._listeners.keys()),
+                "packs": self.list_packs(),
                 "load_errors": list(self._load_errors),
             }
+
+    def _invoke_register(
+        self,
+        source_id: str,
+        register_fn: Callable[[PluginRegistry], None],
+        pack_meta: dict[str, Any] | None = None,
+    ) -> None:
+        prev_steps = set(self._steps.keys())
+        prev_res = set(self._resources.keys())
+        prev_imp = set(self._importers.keys())
+        prev_lis = set(self._listeners.keys())
+        prev_packs = set(self._packs.keys())
+        register_fn(self)
+        new_steps = [a for a in self._steps.keys() if a not in prev_steps]
+        new_res = [r for r in self._resources.keys() if r not in prev_res]
+        new_imp = [i for i in self._importers.keys() if i not in prev_imp]
+        new_lis = [l for l in self._listeners.keys() if l not in prev_lis]
+        if not (new_steps or new_res or new_imp or new_lis or pack_meta):
+            return
+        prefixes = sorted({f"{a.split('.', 1)[0]}." for a in new_steps if "." in a})
+        # 若 register_fn 已显式调用 register_pack，仅补齐自动探测出的增量前缀/资源等
+        if set(self._packs.keys()) != prev_packs and not pack_meta:
+            return
+        base_meta: dict[str, Any] = dict(pack_meta or {})
+        pid = str(base_meta.get("id") or source_id).strip() or source_id
+        if not base_meta.get("name"):
+            first_group = ""
+            if new_steps:
+                first_group = str(getattr(self._steps[new_steps[0]], "group", "") or "").strip()
+            base_meta["name"] = first_group or pid
+        base_meta["id"] = pid
+        base_meta["step_prefixes"] = list(dict.fromkeys(list(base_meta.get("step_prefixes") or []) + prefixes))
+        base_meta["resource_types"] = list(dict.fromkeys(list(base_meta.get("resource_types") or []) + new_res))
+        base_meta["importer_ids"] = list(dict.fromkeys(list(base_meta.get("importer_ids") or []) + new_imp))
+        base_meta["listener_ids"] = list(dict.fromkeys(list(base_meta.get("listener_ids") or []) + new_lis))
+        self.register_pack(base_meta)
 
     # ---- 自动发现 ----
     def discover_package(self, package_name: str = "scptest.plugins") -> None:
@@ -194,7 +279,7 @@ class PluginRegistry:
                         sub = importlib.import_module(sub_name)
                         register_fn = getattr(sub, "register", None)
                         if callable(register_fn):
-                            register_fn(self)
+                            self._invoke_register(mod_info.name, register_fn, getattr(sub, "PACK_META", None))
                     except Exception as exc:
                         self._load_errors.append({"source": sub_name, "error": str(exc)})
             self._loaded_packages.add(package_name)
@@ -212,7 +297,12 @@ class PluginRegistry:
                 try:
                     register_fn = ep.load()
                     if callable(register_fn):
-                        register_fn(self)
+                        mod = importlib.import_module(register_fn.__module__)
+                        pack_meta = getattr(mod, "PACK_META", None)
+                        if pack_meta is None and "." in register_fn.__module__:
+                            top_mod = importlib.import_module(register_fn.__module__.rsplit(".", 1)[0])
+                            pack_meta = getattr(top_mod, "PACK_META", None)
+                        self._invoke_register(ep.name, register_fn, pack_meta)
                 except Exception as exc:
                     self._load_errors.append({"source": f"ep:{ep.name}", "error": str(exc)})
             self._loaded_ep_groups.add(group)

@@ -20,7 +20,7 @@ from typing import Any
 import yaml
 
 from . import flow_store
-from .core import GenericEngine, default_root_dir, get_default_registry
+from .core import GenericEngine, classify_run_status, default_root_dir, get_default_registry, load_project
 
 
 def _load_scp_attr(submodule: str, attr: str = ""):
@@ -52,7 +52,7 @@ def _emit(payload: dict[str, Any], as_json: bool) -> None:
 
 
 def _add_conn_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--ip", default="192.168.124.200", help="设备 IP（默认 192.168.124.200）")
+    p.add_argument("--ip", default="", help="设备 IP（直连命令需指定）")
     p.add_argument("--port", type=int, default=18066, help="TCP 控制端口")
     p.add_argument("--source-ip", default="", help="可选：绑定本机网卡 IP（双网卡同网段）")
     p.add_argument("--json", action="store_true", dest="as_json", help="输出标准 JSON")
@@ -64,8 +64,8 @@ def _cmdline() -> str:
 
 def _exit_code(res: dict[str, Any]) -> int:
     s = res.get("summary", {})
-    if "overall_passed" in s:
-        return 0 if s["overall_passed"] else 1
+    if "overall_passed" in s or "status" in s:
+        return 0 if classify_run_status(s) == "pass" else 1
     return 0 if s.get("failed", 0) == 0 else 1
 
 
@@ -81,6 +81,8 @@ def main() -> None:
     plg_sub = p_plg.add_subparsers(dest="plg_action", required=True)
     p_plg_list = plg_sub.add_parser("list", help="列出全部自动发现插件与 Schema")
     p_plg_list.add_argument("--json", action="store_true", dest="as_json")
+    p_plg_packs = plg_sub.add_parser("packs", help="列出全部插件包分类与前缀归属")
+    p_plg_packs.add_argument("--json", action="store_true", dest="as_json")
     p_plg_run = plg_sub.add_parser("run", help="使用 GenericEngine 执行测试计划")
     p_plg_run.add_argument("plan_file", help="YAML/JSON 测试计划文件路径")
     p_plg_run.add_argument("--env", default="", help="环境配置名 (environments/<env>.yaml)")
@@ -96,7 +98,7 @@ def main() -> None:
     _add_conn_args(p_probe)
 
     p_img = sub.add_parser("image", help="抓取 SCP 现场原图并保存为 PNG")
-    p_img.add_argument("--inspector", default="图像检测器-4")
+    p_img.add_argument("--inspector", default="", help="图像检测器组件名")
     p_img.add_argument("--out", default="frame.png")
     _add_conn_args(p_img)
 
@@ -105,6 +107,7 @@ def main() -> None:
     fl_sub = p_flow.add_subparsers(dest="action", required=True)
     p_fl_list = fl_sub.add_parser("list")
     p_fl_list.add_argument("--project", default="hub", help="项目 ID")
+    p_fl_list.add_argument("--category", default="", help="按分类筛选")
     p_fl_list.add_argument("--json", action="store_true", dest="as_json")
     p_fl_run = fl_sub.add_parser("run")
     p_fl_run.add_argument("file", help="流程 ID 或 YAML 路径")
@@ -148,11 +151,26 @@ def main() -> None:
     rep_sub = p_rep.add_subparsers(dest="action", required=True)
     p_rep_list = rep_sub.add_parser("list")
     p_rep_list.add_argument("--project", default="hub", help="项目 ID")
+    p_rep_list.add_argument("--env", default="", help="按环境名筛选")
     p_rep_list.add_argument("--json", action="store_true", dest="as_json")
     p_rep_open = rep_sub.add_parser("open")
     p_rep_open.add_argument("run_id")
     p_rep_open.add_argument("--project", default="hub", help="项目 ID")
     p_rep_open.add_argument("--json", action="store_true", dest="as_json")
+    p_rep_del = rep_sub.add_parser("delete", help="删除指定运行记录")
+    p_rep_del.add_argument("run_id")
+    p_rep_del.add_argument("--project", default="hub", help="项目 ID")
+    p_rep_del.add_argument("--json", action="store_true", dest="as_json")
+    p_rep_sum = rep_sub.add_parser("summary", help="生成项目级综合测试报告 HTML")
+    p_rep_sum.add_argument("--project", default="hub", help="项目 ID")
+    p_rep_sum.add_argument("--env", default="", help="按环境名筛选")
+    p_rep_sum.add_argument("--out", default="", help="输出文件路径（默认 <project>_summary_report.html）")
+    p_rep_sum.add_argument("--json", action="store_true", dest="as_json")
+    p_rep_exp = rep_sub.add_parser("export", help="导出包含全部流程报告的离线 ZIP 包")
+    p_rep_exp.add_argument("--project", default="hub", help="项目 ID")
+    p_rep_exp.add_argument("--env", default="", help="按环境名筛选")
+    p_rep_exp.add_argument("--out", default="", help="输出 ZIP 路径（默认 <project>_offline_report.zip）")
+    p_rep_exp.add_argument("--json", action="store_true", dest="as_json")
 
     p_rpl = sub.add_parser("replay", help="查询某次运行的一键复现命令")
     p_rpl.add_argument("run_id")
@@ -171,6 +189,9 @@ def main() -> None:
             reg = get_default_registry()
             if args.plg_action == "list":
                 _emit({"command_name": "plugin list", "exit_code": 0, **reg.describe_all()}, as_json)
+                sys.exit(0)
+            if args.plg_action == "packs":
+                _emit({"command_name": "plugin packs", "exit_code": 0, "packs": reg.list_packs()}, as_json)
                 sys.exit(0)
             pf = Path(args.plan_file)
             if not pf.is_file():
@@ -218,6 +239,8 @@ def main() -> None:
             sys.exit(0)
 
         if args.cmd == "probe":
+            if not args.ip:
+                raise ValueError("probe 命令需要通过 --ip 指定设备地址")
             SCPClient = _load_scp_attr("protocol", "SCPClient")
             with SCPClient(args.ip, args.port, timeout=4.0, source_ip=args.source_ip) as c:
                 ident = c.read_identity()
@@ -225,6 +248,10 @@ def main() -> None:
             sys.exit(0)
 
         if args.cmd == "image":
+            if not args.ip:
+                raise ValueError("image 命令需要通过 --ip 指定设备地址")
+            if not args.inspector:
+                raise ValueError("image 命令需要通过 --inspector 指定图像检测器组件名")
             SCPClient = _load_scp_attr("protocol", "SCPClient")
             with SCPClient(args.ip, args.port, timeout=5.0, source_ip=args.source_ip) as c:
                 res = c.capture_image(args.inspector, save_path=Path(args.out))
@@ -235,7 +262,10 @@ def main() -> None:
         if args.cmd == "flow":
             pid = args.project
             if args.action == "list":
-                _emit({"command_name": "flow list", "exit_code": 0, "project_id": pid, "flows": flow_store.list_flows(project_id=pid)}, as_json)
+                flows = flow_store.list_flows(project_id=pid)
+                if args.category:
+                    flows = [f for f in flows if f.get("category") == args.category]
+                _emit({"command_name": "flow list", "exit_code": 0, "project_id": pid, "count": len(flows), "flows": flows}, as_json)
                 sys.exit(0)
             target_id = Path(args.file).stem if args.file.endswith(".yaml") else args.file
             plan = flow_store.load_flow(target_id, project_id=pid)
@@ -334,10 +364,70 @@ def main() -> None:
             sys.exit(0)
 
         if args.cmd == "report":
+            from .core import LocalFileStorage
+
             rdir = flow_store.runs_dir(args.project)
+            st = LocalFileStorage(ROOT_DIR)
             if args.action == "list":
-                runs = sorted([p.name for p in rdir.iterdir() if p.is_dir()], reverse=True) if rdir.is_dir() else []
-                _emit({"command_name": "report list", "exit_code": 0, "project_id": args.project, "runs": runs}, as_json)
+                raw_runs = st.list_runs(project_id=args.project)
+                flows = flow_store.list_flows(project_id=args.project)
+                _, cat_rules = flow_store.load_project_category_config(args.project)
+                by_id = {str(f.get("id") or ""): f for f in flows}
+                by_name = {str(f.get("name") or ""): f for f in flows}
+                out_runs: list[dict[str, Any]] = []
+                for r in raw_runs:
+                    m = r.get("manifest") if isinstance(r.get("manifest"), dict) else {}
+                    s = r.get("summary") if isinstance(r.get("summary"), dict) else {}
+                    env_name = str(m.get("env") or "").strip()
+                    if args.env and args.env not in env_name:
+                        continue
+                    fid = str(m.get("plan_id") or "")
+                    fname = str(m.get("plan_name") or "")
+                    matched = by_id.get(fid) or by_name.get(fname)
+                    cat = (
+                        str(matched["category"])
+                        if matched and matched.get("category")
+                        else flow_store.infer_category(m, fid=fid or str(r.get("run_id") or ""), name=fname, tags=m.get("tags") or [], rules=cat_rules)
+                    )
+                    out_runs.append({
+                        "run_id": r.get("run_id", ""),
+                        "flow_id": fid,
+                        "flow_name": fname or fid,
+                        "category": cat,
+                        "env": env_name,
+                        "status_class": classify_run_status(s),
+                        "started_at": str(m.get("started_at") or ""),
+                        "passed": s.get("passed", 0),
+                        "failed": s.get("failed", 0),
+                        "total": s.get("total", 0),
+                        "pass_rate": s.get("pass_rate", 0),
+                    })
+                _emit({"command_name": "report list", "exit_code": 0, "project_id": args.project, "count": len(out_runs), "runs": out_runs}, as_json)
+                sys.exit(0)
+            if args.action == "delete":
+                ok = flow_store.delete_flow_report(args.run_id, project_id=args.project)
+                if not ok:
+                    raise FileNotFoundError(f"找不到运行记录: {args.run_id}")
+                _emit({"command_name": "report delete", "exit_code": 0, "project_id": args.project, "deleted": args.run_id}, as_json)
+                sys.exit(0)
+            if args.action in ("summary", "export"):
+                from .plugins.reporters.project_summary import build_project_offline_zip, build_project_summary_html
+
+                proj = load_project(ROOT_DIR, args.project)
+                flows = flow_store.list_flows(project_id=args.project)
+                runs = st.list_runs(project_id=args.project)
+                if args.action == "summary":
+                    doc = build_project_summary_html(proj, flows, runs, rdir, env_filter=args.env)
+                    out_path = Path(args.out) if args.out else Path(f"{args.project}_summary_report.html")
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                    out_path.write_text(doc, encoding="utf-8")
+                    _emit({"command_name": "report summary", "exit_code": 0, "project_id": args.project, "report_html": str(out_path.resolve()), "bytes": len(doc.encode("utf-8"))}, as_json)
+                else:
+                    blob = build_project_offline_zip(proj, flows, runs, rdir, env_filter=args.env)
+                    out_path = Path(args.out) if args.out else Path(f"{args.project}_offline_report.zip")
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                    out_path.write_bytes(blob)
+                    _emit({"command_name": "report export", "exit_code": 0, "project_id": args.project, "zip_path": str(out_path.resolve()), "bytes": len(blob)}, as_json)
                 sys.exit(0)
             hp = rdir / args.run_id / "report.html"
             if not hp.is_file():

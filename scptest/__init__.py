@@ -1,3 +1,3 @@
 # -*- coding: utf-8 -*-
-"""scptest — MS1000 / SCP deterministic test CLI, flows, KPI charts & repro bundles."""
+"""TestHub (scptest) — 通用自动化测试微内核平台（CLI / Flow / Web Studio / 图表报告 / 复现包）。"""
 __version__ = "0.1.0"
